@@ -5,6 +5,19 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import App from "./App";
 import { api, getSession } from "./services/api";
 
+jest.mock("react-leaflet", () => {
+  const React = require("react");
+  const map = { invalidateSize: () => undefined, flyTo: () => undefined, getZoom: () => 5 };
+  const EmptyLayer = () => null;
+  return {
+    MapContainer: ({ children }: any) => React.createElement("div", null, children),
+    TileLayer: EmptyLayer,
+    Marker: EmptyLayer,
+    useMap: () => map,
+    useMapEvents: () => ({}),
+  };
+});
+
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 type FetchMock = typeof fetch & { mock: { calls: [RequestInfo | URL, RequestInit?][] } };
 
@@ -56,6 +69,14 @@ function setInput(input: HTMLInputElement, value: string) {
     setter?.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+function setSelect(select: HTMLSelectElement, value: string) {
+  act(() => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+    setter?.call(select, value);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
   });
 }
 
@@ -165,6 +186,44 @@ describe("frontend E2E smoke flows", () => {
     await clickByText(host, "بعدی");
     await flush();
     expect((global.fetch as unknown as FetchMock).mock.calls.some(([url]: any[]) => String(url).includes("/api/logs/events?page=2&pageSize=50"))).toBe(true);
+  });
+
+  test("user creation errors stay visible in the open form modal", async () => {
+    localStorage.setItem("sabt.api.session", JSON.stringify(adminSession));
+    await act(async () => { root.unmount(); });
+    root = createRoot(host);
+    await act(async () => { root.render(<App />); });
+    await flush();
+    await clickByText(host, "مدیریت کاربران");
+    await flush();
+    await clickByText(host, "ایجاد کاربر");
+
+    const form = host.querySelector<HTMLFormElement>(".modal form");
+    expect(form).toBeTruthy();
+    const inputs = form!.querySelectorAll<HTMLInputElement>("input");
+    setInput(inputs[0], "کاربر");
+    setInput(inputs[1], "آزمایشی");
+    setInput(inputs[2], "1234567891");
+    setInput(inputs[3], "09121234567");
+    setSelect(form!.querySelector("select")!, "operator");
+
+    const previousFetch = global.fetch;
+    global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/admin/users") && init?.method === "POST") {
+        return ok({ success: false, message: "ثبت کاربر انجام نشد", errors: [{ field: "nationalCode", message: "این کد ملی قبلاً ثبت شده است." }] }, 409);
+      }
+      return previousFetch(input, init);
+    }) as typeof fetch;
+
+    await act(async () => { form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await new Promise(resolve => setTimeout(resolve, 0)); });
+    await flush();
+
+    expect(host.querySelector('[role="dialog"]')).toBeTruthy();
+    expect(host.querySelector(".modal .error-box")?.textContent).toContain("ثبت کاربر انجام نشد");
+    expect(host.querySelector(".modal .error-box")?.textContent).toContain("این کد ملی قبلاً ثبت شده است.");
+    expect(host.querySelector<HTMLInputElement>(".modal input")?.value).toBe("کاربر");
+    expect(host.querySelector(".swal2-container")).toBeNull();
   });
 
   test("401 refresh rotates and persists both access and session tokens before retry", async () => {
