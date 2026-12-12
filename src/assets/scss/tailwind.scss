@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body {
+   font-family: "IRANSansWeb", Tahoma, sans-serif;
+}
+
+/* تقویم شمسی (react-multi-date-picker) در حالت تیره */
+[data-mode="dark"] .rmdp-wrapper {
+   @apply bg-zink-700 text-zink-100;
+}
+
+[data-mode="dark"] .rmdp-week-day,
+[data-mode="dark"] .rmdp-header-values {
+   @apply text-zink-100;
+}
+
+.rmdp-container {
+   display: block !important;
+}

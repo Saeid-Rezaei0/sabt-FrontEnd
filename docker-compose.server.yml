@@ -1,0 +1,23 @@
+version: '3.8'
+
+services:
+  backend:
+    # ... پیکربندی فعلی بک‌اند شما (بدون تغییر) ...
+    # ports:
+    #   - "4100:4100"
+
+  frontend:
+    image: nginx:stable-alpine
+    container_name: frontend_dom
+    ports:
+      - "80:80" # پورت 80 سرور را به Nginx متصل می‌کند
+    volumes:
+      # اتصال پوشه فایل‌های build شده فرانت‌اند به داخل کانتینر
+      - /opt/frontend-build:/usr/share/nginx/html:ro
+      # اتصال فایل پیکربندی Nginx
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+

@@ -1,0 +1,31 @@
+{
+  "files": {
+    "main.css": "/static/css/main.8d0c8e32.css",
+    "main.js": "/static/js/main.d1e4e427.js",
+    "static/media/IRANSansWeb(FaNum)_Light.ttf": "/static/media/IRANSansWeb(FaNum)_Light.655ba951f59a5b99d862.ttf",
+    "static/media/IRANSansWeb(FaNum)_UltraLight.ttf": "/static/media/IRANSansWeb(FaNum)_UltraLight.f990060e4f05924f075d.ttf",
+    "static/media/IRANSansWeb(FaNum).ttf": "/static/media/IRANSansWeb(FaNum).bbf8f452d6965b73778f.ttf",
+    "static/media/IRANSansWeb(FaNum)_Bold.ttf": "/static/media/IRANSansWeb(FaNum)_Bold.844272b4a86cd1a838b4.ttf",
+    "static/media/IRANSansWeb(FaNum)_Black.ttf": "/static/media/IRANSansWeb(FaNum)_Black.556975ab17ec7bca7b50.ttf",
+    "static/media/IRANSansWeb(FaNum)_Medium.ttf": "/static/media/IRANSansWeb(FaNum)_Medium.e5eea707b0508683a869.ttf",
+    "static/media/IRANSansWeb(FaNum)_Light.woff": "/static/media/IRANSansWeb(FaNum)_Light.a27a579bdf3c579fb028.woff",
+    "static/media/IRANSansWeb(FaNum)_UltraLight.woff": "/static/media/IRANSansWeb(FaNum)_UltraLight.55039bd8cc952f78fbd0.woff",
+    "static/media/IRANSansWeb(FaNum).woff": "/static/media/IRANSansWeb(FaNum).82710551b20d5d99ed68.woff",
+    "static/media/IRANSansWeb(FaNum)_Bold.woff": "/static/media/IRANSansWeb(FaNum)_Bold.2730bfcf78e1b0b1293b.woff",
+    "static/media/IRANSansWeb(FaNum)_Black.woff": "/static/media/IRANSansWeb(FaNum)_Black.8f2045713dd01d256e0a.woff",
+    "static/media/IRANSansWeb(FaNum)_Medium.woff": "/static/media/IRANSansWeb(FaNum)_Medium.30ac0c348be6916a593d.woff",
+    "static/media/IRANSansWeb(FaNum)_Light.woff2": "/static/media/IRANSansWeb(FaNum)_Light.f9ada7e5233f3a92347b.woff2",
+    "static/media/IRANSansWeb(FaNum)_UltraLight.woff2": "/static/media/IRANSansWeb(FaNum)_UltraLight.dd365a82f7ed04101338.woff2",
+    "static/media/IRANSansWeb(FaNum).woff2": "/static/media/IRANSansWeb(FaNum).ad42a3e7d4c08e9f2d24.woff2",
+    "static/media/IRANSansWeb(FaNum)_Bold.woff2": "/static/media/IRANSansWeb(FaNum)_Bold.fc9fc75a8353b329813e.woff2",
+    "static/media/IRANSansWeb(FaNum)_Medium.woff2": "/static/media/IRANSansWeb(FaNum)_Medium.4e871a305f8737ed289b.woff2",
+    "static/media/IRANSansWeb(FaNum)_Black.woff2": "/static/media/IRANSansWeb(FaNum)_Black.6c00741182251a0da085.woff2",
+    "index.html": "/index.html",
+    "main.8d0c8e32.css.map": "/static/css/main.8d0c8e32.css.map",
+    "main.d1e4e427.js.map": "/static/js/main.d1e4e427.js.map"
+  },
+  "entrypoints": [
+    "static/css/main.8d0c8e32.css",
+    "static/js/main.d1e4e427.js"
+  ]
+}

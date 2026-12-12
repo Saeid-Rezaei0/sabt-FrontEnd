@@ -1,0 +1,59 @@
+export type Session = { token: string; sessionToken: string; user: User };
+export type User = { id: number; firstName: string; lastName: string; fullName?: string; nationalCode: string; phone: string; email?: string | null; role: string; accountStatus: string; mustChangePassword?: boolean };
+export type ApiError = Error & { status?: number; errors?: { field?: string; path?: string; message?: string; msg?: string }[]; data?: any };
+
+const SESSION_KEY = "sabt.api.session";
+export const DEFAULT_API_BASE = "http://localhost:4010";
+// Local development can override this in frontEnd/.env; Docker defaults to 4010.
+export const getApiBase = () => (process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE).replace(/\/+$/, "");
+export const getSession = (): Session | null => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return null; } };
+export const saveSession = (value: Session | null) => value ? localStorage.setItem(SESSION_KEY, JSON.stringify(value)) : localStorage.removeItem(SESSION_KEY);
+
+async function decode(response: Response) {
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.success === false) {
+    const error = new Error(data.message || `خطای ارتباط با سرور (${response.status})`) as ApiError;
+    error.status = response.status;
+    error.errors = data.errors;
+    error.data = data;
+    throw error;
+  }
+  return data;
+}
+
+let refreshing: Promise<boolean> | null = null;
+async function refreshSession() {
+  const session = getSession(); if (!session?.sessionToken) return false;
+  if (!refreshing) refreshing = (async () => {
+    try {
+      const data = await decode(await fetch(`${getApiBase()}/api/auth/refresh-token`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionToken: session.sessionToken }) }));
+      if (!data.token || !data.sessionToken) throw new Error("پاسخ تمدید نشست ناقص است");
+      saveSession({ ...session, token: data.token, sessionToken: data.sessionToken }); return true;
+    } catch { saveSession(null); return false; }
+  })().finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+export async function api<T = any>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
+  const session = getSession();
+  const headers = new Headers(options.headers || {});
+  if (session?.token) headers.set("Authorization", `Bearer ${session.token}`);
+  if (session?.sessionToken) headers.set("x-session-token", session.sessionToken);
+  if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  const response = await fetch(`${getApiBase()}${path}`, { ...options, headers, credentials: "include" });
+  if (response.status === 401 && retry && path !== "/api/auth/refresh-token") {
+    if (await refreshSession()) return api(path, options, false);
+    window.dispatchEvent(new Event("sabt:unauthorized"));
+  }
+  return decode(response);
+}
+
+export const json = (method: string, data?: unknown): RequestInit => ({ method, ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
+export const asciiDigits = (input: string) => input.replace(/[۰-۹٠-٩]/g, d => String("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩".indexOf(d) % 10));
+export const toGregorianDate = (value: any): string | undefined => {
+  if (!value) return undefined;
+  const date = value?.toDate?.() || (value instanceof Date ? value : new Date(value));
+  if (Number.isNaN(date.getTime())) return undefined;
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+};
+

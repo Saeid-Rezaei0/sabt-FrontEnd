@@ -1,0 +1,19 @@
+/* اعمال فونت ایران‌سنس روی تمام عناصر پنل (ورود، منو، جدول‌ها، فرم‌ها، تقویم و اعلان‌ها) */
+:root{--font-fa:"IRANSansWeb","IRANSans",Tahoma,sans-serif}
+html,body,#root,button,input,select,textarea,optgroup,table,th,td,label,a,
+.damyar-app,.damyar-app *:not(svg):not(svg *),
+.rmdp-container,.rmdp-container *,.Toastify,.Toastify *{font-family:var(--font-fa)}
+body{font-weight:400;-webkit-font-smoothing:antialiased;font-feature-settings:normal}
+b,strong,th,h1,h2,h3,h4{font-weight:700}
+
+/* اندازه‌ی خوانای متن جدول‌ها */
+.data-table th{font-size:13px;padding:13px 14px}
+.data-table td{font-size:14px;padding:13px 14px}
+.data-table .row-id{font-size:12px}
+.data-table .badge{font-size:12px;padding:3px 10px}
+.data-table .btn-sm{font-size:12px;min-height:30px;padding:0 10px}
+.data-table .row-locked{font-size:12px}
+.data-table .table-total,.table-total{font-size:14px;font-weight:700}
+
+/* تیتر صفحه‌ی ورود کمی کوچک‌تر */
+.login-story h1{font-size:26px;line-height:1.6;margin:18px 0 8px}
