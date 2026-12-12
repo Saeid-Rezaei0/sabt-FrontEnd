@@ -3,8 +3,10 @@ export type User = { id: number; firstName: string; lastName: string; fullName?:
 export type ApiError = Error & { status?: number; errors?: { field?: string; path?: string; message?: string; msg?: string }[]; data?: any };
 
 const SESSION_KEY = "sabt.api.session";
-export const DEFAULT_API_BASE = "http://localhost:4010";
-// Local development can override this in frontEnd/.env; Docker defaults to 4010.
+export const DEFAULT_API_BASE = process.env.NODE_ENV === "production"
+  ? "https://api-sabt.havir.ir"
+  : "http://localhost:4010";
+// Set REACT_APP_API_BASE_URL at build time to override the environment default.
 export const getApiBase = () => (process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE).replace(/\/+$/, "");
 export const getSession = (): Session | null => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return null; } };
 export const saveSession = (value: Session | null) => value ? localStorage.setItem(SESSION_KEY, JSON.stringify(value)) : localStorage.removeItem(SESSION_KEY);

@@ -1,7 +1,7 @@
 {
   "files": {
     "main.css": "/static/css/main.8d0c8e32.css",
-    "main.js": "/static/js/main.d1e4e427.js",
+    "main.js": "/static/js/main.a9aa13d3.js",
     "static/media/IRANSansWeb(FaNum)_Light.ttf": "/static/media/IRANSansWeb(FaNum)_Light.655ba951f59a5b99d862.ttf",
     "static/media/IRANSansWeb(FaNum)_UltraLight.ttf": "/static/media/IRANSansWeb(FaNum)_UltraLight.f990060e4f05924f075d.ttf",
     "static/media/IRANSansWeb(FaNum).ttf": "/static/media/IRANSansWeb(FaNum).bbf8f452d6965b73778f.ttf",
@@ -22,10 +22,10 @@
     "static/media/IRANSansWeb(FaNum)_Black.woff2": "/static/media/IRANSansWeb(FaNum)_Black.6c00741182251a0da085.woff2",
     "index.html": "/index.html",
     "main.8d0c8e32.css.map": "/static/css/main.8d0c8e32.css.map",
-    "main.d1e4e427.js.map": "/static/js/main.d1e4e427.js.map"
+    "main.a9aa13d3.js.map": "/static/js/main.a9aa13d3.js.map"
   },
   "entrypoints": [
     "static/css/main.8d0c8e32.css",
-    "static/js/main.d1e4e427.js"
+    "static/js/main.a9aa13d3.js"
   ]
 }
