@@ -18,6 +18,10 @@ jest.mock("react-leaflet", () => {
   };
 });
 
+// react-markdown / remark-gfm فقط ESM هستند؛ در Jest (CRA) شبیه‌سازی می‌شوند
+jest.mock("react-markdown", () => ({ __esModule: true, default: ({ children }: any) => require("react").createElement("div", null, children) }));
+jest.mock("remark-gfm", () => ({ __esModule: true, default: () => undefined }));
+
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 type FetchMock = typeof fetch & { mock: { calls: [RequestInfo | URL, RequestInit?][] } };
 

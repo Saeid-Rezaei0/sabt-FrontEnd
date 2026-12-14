@@ -9,20 +9,23 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from "react-leaflet";
 import "./app.css";
-import { alertSuccess, confirmAction } from "./utils/alerts";
-import { api, asciiDigits, getApiBase, getSession, json, saveSession, toGregorianDate, User } from "./services/api";
+import Swal from "sweetalert2";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { alertError, alertOutcome, alertSuccess, confirmAction } from "./utils/alerts";
+import { api, asciiDigits, DATA_CHANGED_EVENT, getApiBase, getSession, json, saveSession, toGregorianDate, User } from "./services/api";
 
 type ServiceKey = "maps" | "claims" | "action-certificates";
 type RecordItem = Record<string, any>;
 const services: { key: ServiceKey; title: string; short: string; icon: any; singular: string }[] = [
-  { key: "claims", title: "درج ادعا موضوع ماده ۱۰ قانون الزام به ثبت رسمی معاملات اموال غیرمنقول", short: "درج ادعا", icon: ClipboardList, singular: "ادعا" },
+  { key: "claims", title: "درج ادعا", short: "درج ادعا", icon: ClipboardList, singular: "ادعا" },
+  { key: "action-certificates", title: "درج گواهی اقدام ", short: "گواهی اقدام", icon: FileCheck2, singular: "گواهی اقدام" },
   { key: "maps", title: "تهیه نقشه ثبتی", short: "نقشه ثبتی", icon: Map, singular: "نقشه" },
-  { key: "action-certificates", title: "درج گواهی اقدام موضوع ماده ۱۰ قانون الزام به ثبت رسمی معاملات اموال غیرمنقول", short: "گواهی اقدام", icon: FileCheck2, singular: "گواهی اقدام" },
 ];
 const roleLabels: Record<string,string> = { admin:"مدیر سامانه", operator:"کارمند کارگزاری", applicant:"متقاضی", legal_expert:"کارشناس ثبتی و حقوقی", surveyor:"کارشناس نقشه‌بردار", org_auditor:"ناظر سازمان ثبت" };
 const statusLabels: Record<string,string> = { draft:"پیش‌نویس", expert_review:"در انتظار نظر کارشناس", expert_rejected:"نمایندگی احراز نشد", returned:"بازگشت داده‌شده", awaiting_consent:"در انتظار رضایت متقاضی", surveying:"در حال نقشه‌برداری", awaiting_applicant_approval:"در انتظار تأیید متقاضی", stage3:"تکمیل مرحله سه", awaiting_gov_fee:"در انتظار حقوق دولتی", completed:"تکمیل شده", cancelled:"لغو شده" };
 const eventLabels: Record<string,string> = { created:"پرونده ایجاد شد",stage1_updated:"اطلاعات اولیه ویرایش شد",paid:"پرداخت ثبت شد",refunded:"وجه عودت داده شد",sent_to_expert:"به کارشناس ارجاع شد",expert_verified:"نمایندگی احراز شد",expert_rejected:"نمایندگی احراز نشد",org_returned:"برای اصلاح بازگشت داده شد",consent_requested:"درخواست رضایت ارسال شد",consent_resent:"رمز رضایت دوباره ارسال شد",consent_verified:"رضایت متقاضی تأیید شد",surveyor_checked_in:"حضور نقشه‌بردار ثبت شد",surveyor_check_in_failed:"احراز حضور ناموفق بود",survey_submitted:"نقشه‌برداری ثبت شد",map_approved_by_applicant:"نقشه توسط متقاضی تأیید شد",map_rejected_by_applicant:"نقشه برای اصلاح برگشت خورد",final_cost_set:"هزینه نهایی تعیین شد",stage3_submitted:"اطلاعات مرحله سه ثبت شد",org_returned_stage3:"مرحله سه برای اصلاح بازگشت داده شد",gov_fee_required:"پرداخت حقوق دولتی لازم است",guidance_provided:"راهنمایی ثبتی ثبت شد",completed:"پرونده تکمیل شد",cancelled:"پرونده لغو شد" };
-const labelMap: Record<string,string> = { principal:"اصیل",natural_rep:"نماینده حقیقی",legal_rep:"نماینده حقوقی",land:"زمین",apartment:"آپارتمان",villa:"ویلایی",garden:"باغ",shop:"مغازه",other:"سایر",residential:"مسکونی",commercial:"تجاری",office:"اداری",agricultural:"کشاورزی",industrial:"صنعتی",land_and_building:"عرصه و اعیان",building:"اعیان",ownership:"مالکیت عین",easement:"حق ارتفاق",usufruct:"حق انتفاع",benefits_ownership:"مالکیت منافع",active:"فعال",suspended:"غیرفعال",document_upload:"بارگذاری سند",legal_db_inquiry:"استعلام پایگاه حقوقی",verified:"احراز شد",not_verified:"احراز نشد",natural:"حقیقی",legal:"حقوقی",expert:"کارشناس",ai:"ابزار هوش مصنوعی" };
+const labelMap: Record<string,string> = { principal:"اصیل",natural_rep:"نماینده قانونی شخص حقیقی",legal_rep:"نماینده قانونی شخص حقوقی",land:"زمین",apartment:"آپارتمان",villa:"ویلایی",garden:"باغ",shop:"مغازه",other:"سایر",residential:"مسکونی",commercial:"تجاری",office:"اداری",agricultural:"کشاورزی",industrial:"صنعتی",land_and_building:"عرصه و اعیان",building:"اعیان",ownership:"مالکیت عین",easement:"حق ارتفاق",usufruct:"حق انتفاع",benefits_ownership:"مالکیت منافع",active:"فعال",suspended:"غیرفعال",document_upload:"بارگذاری سند",legal_db_inquiry:"استعلام پایگاه حقوقی",verified:"احراز شد",not_verified:"احراز نشد",natural:"حقیقی",legal:"حقوقی",expert:"کارشناس",ai:"ابزار هوش مصنوعی" };
 const label = (v: any) => labelMap[String(v)] || statusLabels[String(v)] || eventLabels[String(v)] || roleLabels[String(v)] || String(v ?? "—");
 const displayValue = (v:any):string => v == null || v === "" ? "—" : typeof v === "boolean" ? (v ? "بله" : "خیر") : Array.isArray(v) ? v.map(displayValue).join("، ") : typeof v === "object" ? Object.values(v).map(displayValue).join("، ") : faText(label(v));
 const money = (v: any) => `${new Intl.NumberFormat("fa-IR").format(Number(v || 0))} ریال`;
@@ -30,7 +33,7 @@ const dateLabel = (v: any) => v ? new Intl.DateTimeFormat("fa-IR-u-ca-persian", 
 const ISO_DATE = /\b(\d{4}-\d{2}-\d{2})(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?\b/g;
 const shamsi = (v: any) => { const d = new Date(v); return isNaN(d.getTime()) ? String(v) : new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year:"numeric", month:"2-digit", day:"2-digit", timeZone:"Asia/Tehran" }).format(d); };
 const faText = (s: any) => String(s ?? "").replace(ISO_DATE, (_m, d) => shamsi(d));
-const fieldLabels: Record<string,string> = { applicant:"متقاضی", nationalCode:"کد ملی", birthDate:"تاریخ تولد", mobile:"شماره تلفن همراه", role:"سمت متقاضی", sanaRegistered:"ثبت‌نام در ثنا", representation:"نمایندگی", verificationMethod:"نحوه احراز نمایندگی", principalNationalCode:"کد ملی اصیل", principalBirthDate:"تاریخ تولد اصیل", legalNationalId:"شناسه ملی شخص حقوقی", establishmentDate:"تاریخ تأسیس", document:"سند نمایندگی", date:"تاریخ", fileId:"فایل", officialDocId:"شناسه سند رسمی", verificationCode:"رمز تصدیق", expertNationalCode:"کد ملی کارشناس", deceased:"متوفی", deathDate:"تاریخ فوت مدعی", isClaimantDeceased:"فوت مدعی", claimTrackingCode:"کد رهگیری درج ادعا", mapTrackingCode:"کد رهگیری نقشه", postalCode:"کد پستی", claimType:"نوع ادعا", informedOfNote5:"اطلاع از تبصره ۵", easement:"حق ارتفاق", registry:"اطلاعات ثبتی", unit:"واحد ثبتی", section:"بخش ثبتی", district:"ناحیه", mainPlate:"پلاک اصلی", subPlate:"پلاک فرعی", separatedFrom:"مفروز از", dominantClaimTrackingCode:"کد رهگیری ادعای ملک صاحب حق", isOfficialOwnerOfDominant:"مالکیت رسمی ملک صاحب حق", province:"استان", county:"شهرستان", city:"شهر / روستا", location:"موقعیت", lat:"عرض جغرافیایی", lng:"طول جغرافیایی", address:"نشانی", propertyType:"نوع ملک", approximateArea:"مساحت تقریبی", usage:"کاربری", ownershipType:"نوع مالکیت", hasBuildings:"اعیانی", annexCount:"تعداد منضمات", grantAccess:"اعطای دسترسی", accessList:"فهرست دسترسی", surveyorNationalCode:"کد ملی نقشه‌بردار", otp:"رمز یکبارمصرف", password:"رمز عبور", phone:"شماره تلفن", firstName:"نام", lastName:"نام خانوادگی", reason:"علت", amount:"مبلغ", finalAmount:"هزینه نهایی", reference:"شناسه پرداخت", notes:"توضیحات", opinion:"نظر کارشناس" };
+const fieldLabels: Record<string,string> = { applicant:"متقاضی", nationalCode:"کد ملی", birthDate:"تاریخ تولد", mobile:"شماره تلفن همراه", role:"سمت متقاضی", sanaRegistered:"وضعیت ثبت نام متقاضی در سامانه ثنا قوه قضاییه", representation:"نمایندگی", verificationMethod:"نحوه احراز نمایندگی", principalNationalCode:"کد ملی اصیل", principalBirthDate:"تاریخ تولد اصیل", legalNationalId:"شناسه ملی شخص حقوقی", establishmentDate:"تاریخ تأسیس شخص حقوقی", document:"سند نمایندگی", date:"تاریخ", fileId:"تصویر سند نمایندگی", officialDocId:"شناسه سند رسمی نمایندگی", verificationCode:"رمز تصدیق", expertNationalCode:"کد ملی کارشناس امور ثبتی و حقوقی", deceased:"متوفی", deathDate:"تاریخ فوت مدعی", isClaimantDeceased:"آیا مدعی فوت شده است؟", claimTrackingCode:"کد رهگیری درج ادعا", mapTrackingCode:"کد رهگیری نقشه", postalCode:"کد پستی", claimType:"نوع ادعا", informedOfNote5:"اعلام اطلاع متقاضی از مفاد تبصره ۵ ماده ۱۰ قانون", easement:"حق ارتفاق", registry:"اطلاعات ثبتی", unit:"واحد ثبتی", section:"بخش ثبتی", district:"ناحیه ثبتی", mainPlate:"پلاک اصلی ثبتی", subPlate:"پلاک فرعی ثبتی", separatedFrom:"مفروز از", dominantClaimTrackingCode:"کد رهگیری ثبت ادعای مالکیت عین یا منافع یا حق انتفاع ملک صاحب حق", isOfficialOwnerOfDominant:"آیا مدعی مالک رسمی ملک صاحب حق ارتفاق است؟", province:"استان", county:"شهرستان", city:"شهر/روستا", location:"مختصات جغرافیایی یک نقطه از ملک", lat:"عرض جغرافیایی", lng:"طول جغرافیایی", address:"نشانی ملک", propertyType:"نوع ملک", approximateArea:"مساحت تقریبی ملک", usage:"کاربری ملک", ownershipType:"نوع مالکیت", hasBuildings:"آیا ملک اعیانی دارد؟", annexCount:"تعداد منضمات (از قبیل پارکینگ و انباری)", grantAccess:"آیا متقاضی درخواست اعطای دسترسی اشخاص دیگر به نقشه را دارد؟", accessList:"لیست کد ملی و یا شناسه ملی اشخاصی که قرار است به نقشه دسترسی داشته باشد", surveyorNationalCode:"کد ملی کارشناس نقشه برداری", otp:"رمز یکبارمصرف", password:"رمز عبور", phone:"شماره تلفن", firstName:"نام", lastName:"نام خانوادگی", reason:"علت", amount:"مبلغ", finalAmount:"هزینه نهایی", reference:"شناسه پرداخت", notes:"توضیحات", opinion:"نظر کارشناس" };
 const fieldLabel = (path: string) => String(path || "").split(/[.[\]]+/).filter(Boolean).map(p => /^\d+$/.test(p) ? `ردیف ${new Intl.NumberFormat("fa-IR").format(Number(p)+1)}` : fieldLabels[p] || p).join(" ‹ ");
 const msgOf = (e: any) => faText(e?.message || "ارتباط با سرور برقرار نشد. آدرس API و وضعیت بک‌اند را بررسی کنید.");
 const errorFields = (e: any) => (e?.errors || []).map((x: any) => { const f = fieldLabel(x.field || x.path || ""); const m = faText(x.message || x.msg || "اطلاعات نامعتبر است"); return f ? `${f}: ${m}` : m; }).filter(Boolean);
@@ -57,12 +60,27 @@ export default function App() {
   useEffect(() => { let done=false; fetch(`${getApiBase()}/health`).then(r=>r.ok?r.json():Promise.reject()).then(()=>!done&&setApiOnline(true)).catch(()=>!done&&setApiOnline(false)); return ()=>{done=true}; }, [refreshKey]);
   const signOut = async () => { try { await api("/api/auth/logout", json("POST")); } catch {} saveSession(null); setSession(null); setActive("overview"); };
   const refresh = () => setRefreshKey(x=>x+1);
+  // بروزرسانی خودکار: بعد از هر عملیات، هنگام برگشت به صفحه، و هر ۱۵ ثانیه (فقط وقتی صفحه دیده می‌شود)
+  useEffect(() => {
+    if (!session) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => setRefreshKey(x => x + 1), 250); };
+    const onVisible = () => { if (document.visibilityState === "visible") soon(); };
+    window.addEventListener(DATA_CHANGED_EVENT, soon);
+    window.addEventListener("focus", soon);
+    document.addEventListener("visibilitychange", onVisible);
+    const poll = setInterval(() => { if (document.visibilityState === "visible") setRefreshKey(x => x + 1); }, 15000);
+    return () => { if (timer) clearTimeout(timer); clearInterval(poll); window.removeEventListener(DATA_CHANGED_EVENT, soon); window.removeEventListener("focus", soon); document.removeEventListener("visibilitychange", onVisible); };
+  }, [session]);
   const toggleSidebar = () => setSidebarCollapsed(current => { const next = !current; localStorage.setItem("sabt-sidebar-collapsed", String(next)); return next; });
   const navItems = useMemo(() => {
-    const list: {id:string; title:string; icon:any}[] = [{id:"overview",title:"نمای کلی",icon:Home}, ...services.map(s=>({id:s.key,title:s.short,icon:s.icon}))];
-    if (PEOPLE_ROLES.includes(role)) list.splice(1,0,{id:"people",title:"داده‌های اولیه",icon:Database});
+    const list: {id:string; title:string; icon:any}[] = [{id:"overview",title:"نمای کلی",icon:Home}, ...services.map(s=>({id:s.key,title:s.title,icon:s.icon}))];
+    // ترتیب منو: نمای کلی، درج ادعا، درج گواهی اقدام، تهیه نقشه ثبتی، اطلاعات پایه، …
+    if (BASE_INFO_ROLES.includes(role)) list.push({id:"base-info",title:"اطلاعات پایه",icon:Database});
+    if (SIMULATOR_ROLES.includes(role)) list.push({id:"simulator",title:"شبیه‌ساز سازمان",icon:ShieldCheck});
     if (canAdmin) list.push({id:"users",title:"مدیریت کاربران",icon:Users},{id:"tariffs",title:"تعرفه خدمات",icon:Wallet});
     if (["admin","org_auditor"].includes(role)) list.push({id:"logs",title:"گزارش‌های سامانه",icon:Activity});
+    if (role) list.push({id:"docs",title:"راهنما و مستندات",icon:FileText});
     return list;
   }, [canAdmin, role]);
   const heading = navItems.find(x=>x.id===active)?.title || "نمای کلی";
@@ -76,12 +94,12 @@ export default function App() {
       <div className="sidebar-bottom"><div className="api-chip"><i className={apiOnline?"online":apiOnline===false?"offline":""}/><span>{apiOnline===true?"API در دسترس":apiOnline===false?"API قطع است":"در حال بررسی اتصال"}</span></div><div className="user"><div className="avatar">{user?.firstName?.slice(0,1)||"؟"}</div><span><b>{user?.fullName || `${user?.firstName||""} ${user?.lastName||""}`}</b><small>{roleLabels[role] || "کاربر"}</small></span><button className="ghost-icon" onClick={signOut} title="خروج"><LogOut size={17}/></button></div></div>
     </aside>
     {mobileNav&&<button className="scrim" onClick={()=>setMobileNav(false)} aria-label="بستن منو"/>}
-    <main className={`main ${sidebarCollapsed?"sidebar-collapsed":""}`}><header className="topbar"><div className="crumb"><button className="sidebar-toggle" onClick={toggleSidebar} title={sidebarCollapsed?"باز کردن نوار کناری":"بستن نوار کناری"} aria-label={sidebarCollapsed?"باز کردن نوار کناری":"بستن نوار کناری"}>{sidebarCollapsed?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}</button><button className="menu-btn" onClick={()=>setMobileNav(true)}><Menu/></button><span>سامانه ثبت رسمی</span><ChevronLeft size={15}/><b>{pageTitle}</b></div><div className="top-actions"><span className="secure"><i className={apiOnline?"":"offline"}/> {apiOnline?"اتصال API برقرار است":"وضعیت اتصال"}</span><button className="icon-btn" onClick={refresh} title="بروزرسانی"><RefreshCw size={18}/></button><div className="date">{new Intl.DateTimeFormat("fa-IR-u-ca-persian",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Tehran"}).format(new Date())}</div></div></header>
-      <div className="content">{!session ? <LoginPanel onLogin={s=>{saveSession(s);setSession(s);setChangePassword(Boolean(s.user?.mustChangePassword));refresh()}}/> : changePassword ? <PasswordPanel onDone={u=>{const next={...session,user:u};saveSession(next);setSession(next);setChangePassword(false);toastIt("رمز عبور با موفقیت تغییر کرد")}}/> : active==="overview" ? <Overview sessionRole={role} onNavigate={setActive} refreshKey={refreshKey} onEdit={setEditRecord}/> : isService ? <ServiceWorkspace service={active as ServiceKey} query={query} setQuery={setQuery} refreshKey={refreshKey} refresh={refresh} open={setOpenRecord} edit={setEditRecord} create={()=>setCreateService(active as ServiceKey)} toast={toastIt}/> : active==="people" ? <PeopleWorkspace refreshKey={refreshKey} canWrite={["admin","operator"].includes(role)}/> : active==="users" ? <UsersWorkspace refreshKey={refreshKey} toast={toastIt}/> : active==="tariffs" ? <TariffsWorkspace refreshKey={refreshKey} toast={toastIt}/> : active==="logs" ? <LogsWorkspace refreshKey={refreshKey}/> : <Overview sessionRole={role} onNavigate={setActive} refreshKey={refreshKey} onEdit={setEditRecord}/>}</div>
+    <main className={`main ${sidebarCollapsed?"sidebar-collapsed":""}`}><header className="topbar"><div className="crumb"><button className="sidebar-toggle" onClick={toggleSidebar} title={sidebarCollapsed?"باز کردن نوار کناری":"بستن نوار کناری"} aria-label={sidebarCollapsed?"باز کردن نوار کناری":"بستن نوار کناری"}>{sidebarCollapsed?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}</button><button className="menu-btn" onClick={()=>setMobileNav(true)}><Menu/></button><span>سامانه ثبت رسمی</span><ChevronLeft size={15}/><b>{isService?<><span className="service-title-desktop">{pageTitle}</span><span className="service-title-mobile">{pageTitle}</span></>:pageTitle}</b></div><div className="top-actions"><span className="secure"><i className={apiOnline?"":"offline"}/> {apiOnline?"اتصال API برقرار است":"وضعیت اتصال"}</span><button className="icon-btn" onClick={refresh} title="بروزرسانی"><RefreshCw size={18}/></button><div className="date">{new Intl.DateTimeFormat("fa-IR-u-ca-persian",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Tehran"}).format(new Date())}</div></div></header>
+      <div className="content">{!session ? <LoginPanel onLogin={s=>{saveSession(s);setSession(s);setChangePassword(Boolean(s.user?.mustChangePassword));refresh()}}/> : changePassword ? <PasswordPanel onDone={u=>{const next={...session,user:u};saveSession(next);setSession(next);setChangePassword(false);toastIt("رمز عبور با موفقیت تغییر کرد")}}/> : active==="overview" ? <Overview sessionRole={role} onNavigate={setActive} refreshKey={refreshKey} onEdit={setEditRecord}/> : isService ? <ServiceWorkspace service={active as ServiceKey} query={query} setQuery={setQuery} refreshKey={refreshKey} refresh={refresh} open={setOpenRecord} edit={setEditRecord} create={()=>setCreateService(active as ServiceKey)} toast={toastIt}/> : active==="base-info" ? <BaseInfoWorkspace refreshKey={refreshKey} canWrite={["admin","operator"].includes(role)}/> : active==="simulator" ? <SimulatorWorkspace refreshKey={refreshKey} canWrite={role==="admin"}/> : active==="docs" ? <DocsWorkspace refreshKey={refreshKey}/> : active==="users" ? <UsersWorkspace refreshKey={refreshKey} toast={toastIt}/> : active==="tariffs" ? <TariffsWorkspace refreshKey={refreshKey} toast={toastIt}/> : active==="logs" ? <LogsWorkspace refreshKey={refreshKey}/> : <Overview sessionRole={role} onNavigate={setActive} refreshKey={refreshKey} onEdit={setEditRecord}/>}</div>
     </main>
-    {openRecord&&<RecordModal record={openRecord} service={services.find(s=>s.key===serviceNav(openRecord.type))||services.find(s=>s.key===active)||services[0]} role={role} onClose={()=>setOpenRecord(null)} onEdit={()=>{setEditRecord(openRecord);setOpenRecord(null)}} onChanged={(r)=>{setOpenRecord(r);refresh()}} toast={toastIt}/>}
-    {createService&&<RequestForm service={createService} onClose={()=>setCreateService(null)} onSaved={()=>{setCreateService(null);refresh();toastIt("درخواست در سامانه ثبت شد")}}/>}
-    {editRecord&&<RequestForm service={serviceNav(editRecord.type) as ServiceKey} record={editRecord} onClose={()=>setEditRecord(null)} onSaved={()=>{setEditRecord(null);refresh();toastIt("تغییرات درخواست ذخیره شد")}}/>}
+    {openRecord&&<RecordModal refreshKey={refreshKey} record={openRecord} service={services.find(s=>s.key===serviceNav(openRecord.type))||services.find(s=>s.key===active)||services[0]} role={role} onClose={()=>setOpenRecord(null)} onEdit={()=>{setEditRecord(openRecord);setOpenRecord(null)}} onChanged={(r)=>{setOpenRecord(r);refresh()}} toast={toastIt}/>}
+    {createService&&<RequestForm service={createService} onClose={()=>setCreateService(null)} onSaved={r=>{setCreateService(null);refresh();if(r)setOpenRecord(r)}}/>}
+    {editRecord&&<RequestForm service={serviceNav(editRecord.type) as ServiceKey} record={editRecord} onClose={()=>setEditRecord(null)} onSaved={r=>{setEditRecord(null);refresh();if(r)setOpenRecord(r)}}/>}
   </div>;
 }
 
@@ -107,7 +125,7 @@ function LoginPanel({onLogin}:{onLogin:(s:any)=>void}) {
     }
     const d=await api<any>("/api/auth/verify",json("POST",login.includes("@")?{email:login.trim(),code:asciiDigits(code)}:{phone:asciiDigits(login.trim()),code:asciiDigits(code)}));
     finishLogin(d);
-  }catch(e:any){const message=e instanceof TypeError?"اتصال به API برقرار نشد. مطمئن شوید بک‌اند اجراست و CORS برای http://localhost:3000 مجاز شده است.":msgOf(e);setError([message,...errorFields(e)].join(" · "));}finally{setLoading(false)}};
+  }catch(e:any){const message=e instanceof TypeError?`اتصال به API (${getApiBase()}) برقرار نشد. مطمئن شوید بک‌اند اجراست و CORS برای ${window.location.origin} مجاز شده است.`:msgOf(e);setError([message,...errorFields(e)].join(" · "));}finally{setLoading(false)}};
   const isCodeStep=mode==="verify"||mode==="mfa";
   return <section className="modal-backdrop login-view"><div className="modal login-card" role="dialog" aria-modal="true"><span className="login-mark"><ShieldCheck size={26}/></span><h1>{mode==="mfa"?"تأیید دومرحله‌ای":"ورود به سامانه ثبت‌یار"}</h1><p>{mode==="mfa"?mfaMessage:"حساب کاربری باید توسط مدیر سامانه ایجاد شده باشد."}</p><form onSubmit={submit}>{!isCodeStep&&<label>{login.includes("@")?"ایمیل":"شماره همراه، ایمیل یا کد ملی"}<input autoFocus required value={login} onChange={e=>setLogin(e.target.value)} placeholder="مثال: ۰۹۱۲۱۲۳۴۵۶۷"/></label>}{mode==="password"&&<label>رمز عبور<input type="password" required value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password"/></label>}{isCodeStep&&<><label>{mode==="mfa"?"کد پیامکی دومرحله‌ای":"کد یکبارمصرف"}<input autoFocus required inputMode="numeric" maxLength={6} value={code} onChange={e=>setCode(e.target.value)} placeholder="کد ۶ رقمی"/></label>{devCode&&<div className="inline-note">کد محیط توسعه: <b>{devCode}</b></div>}</>}{error&&<div className="error-box">{error}</div>}<button className="primary" disabled={loading}>{loading?"در حال بررسی…":isCodeStep?"تأیید و ورود":"ورود"}</button></form><button className="text-button" onClick={()=>{setError("");setDevCode("");setMfaToken("");setMode(mode==="password"?"otp":"password")}}>{mode==="password"?"ورود با رمز یکبارمصرف":"بازگشت به ورود با رمز عبور"}</button></div></section>;
 }
@@ -123,11 +141,32 @@ function serviceNav(type:string):ServiceKey{if(["map","maps"].includes(type))ret
 
 function ServiceWorkspace({service,query,setQuery,refreshKey,refresh,open,edit,create,toast}:{service:ServiceKey;query:string;setQuery:(s:string)=>void;refreshKey:number;refresh:()=>void;open:(r:RecordItem)=>void;edit:(r:RecordItem)=>void;create:()=>void;toast:(s:string)=>void}) {
   const meta=services.find(s=>s.key===service)||services[0];const [rows,setRows]=useState<RecordItem[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState("");const [status,setStatus]=useState("");const [page,setPage]=useState(1);const [pagination,setPagination]=useState<any>({});
+  useEffect(()=>{setRows([])},[service]); // با تغییر خدمت، فهرست خدمت قبلی نمایش داده نشود
   useEffect(()=>{let live=true;setLoading(true);const p=new URLSearchParams({page:String(page),pageSize:"20"});if(query.trim())p.set("search",query.trim());if(status)p.set("status",status);api<any>(`/api/${service}?${p}`).then(d=>{if(!live)return;setRows(d.items||[]);setPagination(d.pagination||{});setError("")}).catch(e=>live&&setError(msgOf(e))).finally(()=>live&&setLoading(false));return()=>{live=false}},[service,query,status,page,refreshKey]);
   const pages=Math.max(1,pagination.totalPages||Math.ceil((pagination.total||0)/20));
-  return <><section className="welcome"><div><div className="eyebrow"><span/> پرونده‌های متصل به API</div><h1>{meta.title}</h1><p>ثبت، جستجو، مشاهده جزئیات و مدیریت مراحل درخواست‌های {meta.singular}.</p></div><button className="primary" onClick={create}><Plus size={18}/> ثبت {meta.singular} جدید</button></section><section className="records"><div className="records-head"><div><h2>فهرست درخواست‌ها</h2><p>{new Intl.NumberFormat("fa-IR").format(pagination.total||0)} پرونده در سامانه</p></div><div className="record-tools"><label className="search"><Search size={16}/><input value={query} onChange={e=>{setPage(1);setQuery(e.target.value)}} placeholder="شماره درخواست، کد ملی یا رهگیری"/></label><select className="filter-select" value={status} onChange={e=>{setPage(1);setStatus(e.target.value)}}><option value="">همه وضعیت‌ها</option>{Object.entries(statusLabels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><button className="icon-btn" title="بروزرسانی" onClick={refresh}><RefreshCw size={17}/></button></div></div>{error?<ErrorBox text={error}/>:loading?<Loading/>:<RecordsTable rows={rows} onOpen={open} onEdit={edit} toast={toast}/>}<Pagination page={page} pages={pages} onChange={setPage} total={pagination.total||0}/></section></>;
+  return <><section className="welcome"><div><div className="eyebrow"><span/> پرونده‌های متصل به API</div><h1 className="service-page-title">{service==="claims"?<><span className="service-title-desktop">{meta.title}</span><span className="service-title-mobile">{meta.title}</span></>:meta.title}</h1><p>ثبت، جستجو، مشاهده جزئیات و مدیریت مراحل درخواست‌های {meta.singular}.</p></div><button className="primary" onClick={create}><Plus size={18}/> ثبت {meta.singular} جدید</button></section><section className="records"><div className="records-head"><div><h2>فهرست درخواست‌ها</h2><p>{new Intl.NumberFormat("fa-IR").format(pagination.total||0)} پرونده در سامانه</p></div><div className="record-tools"><label className="search"><Search size={16}/><input value={query} onChange={e=>{setPage(1);setQuery(e.target.value)}} placeholder="شماره درخواست، کد ملی یا رهگیری"/></label><select className="filter-select" value={status} onChange={e=>{setPage(1);setStatus(e.target.value)}}><option value="">همه وضعیت‌ها</option>{Object.entries(statusLabels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><button className="icon-btn" title="بروزرسانی" onClick={refresh}><RefreshCw size={17}/></button></div></div>{error?<ErrorBox text={error}/>:loading&&!rows.length?<Loading/>:<RecordsTable rows={rows} onOpen={open} onEdit={edit} toast={toast}/>}<Pagination page={page} pages={pages} onChange={setPage} total={pagination.total||0}/></section></>;
 }
-function RecordsTable({rows,onOpen,onEdit,toast}:{rows:RecordItem[];onOpen:(r:RecordItem)=>void;onEdit?:(r:RecordItem)=>void;toast?:(s:string)=>void}) {return <div className="table-scroll"><table><thead><tr><th>شماره درخواست</th><th>متقاضی</th><th>کد ملی</th><th>وضعیت</th><th>مبلغ قابل پرداخت</th><th>تاریخ ثبت</th><th>عملیات</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td><b>{r.requestNumber||`#${r.id}`}</b><small className="table-sub">{r.serviceLabel||label(r.type)}</small></td><td>{r.applicant?.fullName||r.applicantUser?.fullName||r.applicantNationalCode||"—"}</td><td>{r.applicantNationalCode||"—"}</td><td><span className={`status ${r.status==="completed"?"green":r.status==="returned"?"rose":"amber"}`}><i/>{r.statusLabel||label(r.status)}</span></td><td>{money(r.dueAmount)}</td><td>{dateLabel(r.createdAt)}</td><td><div className="row-actions"><button className="secondary compact" onClick={()=>onOpen(r)}><Eye size={15}/> پرونده</button>{onEdit&&<button className="icon-btn" title={['draft','returned'].includes(r.status)?"ویرایش":"ویرایش فقط در وضعیت پیش‌نویس یا بازگشت‌داده‌شده مجاز است"} aria-label="ویرایش درخواست" disabled={!['draft','returned'].includes(r.status)} onClick={()=>onEdit(r)}><Pencil size={16}/></button>}</div></td></tr>)}{rows.length===0&&<tr><td colSpan={7} className="empty-cell">{toast?"درخواستی با این فیلتر پیدا نشد.":"هنوز درخواستی ثبت نشده است."}</td></tr>}</tbody></table></div>}
+type ResponsiveTableColumn<T> = { label:string; render:(row:T)=>React.ReactNode };
+function ResponsiveTable<T>({rows,columns,rowKey,emptyText}:{rows:T[];columns:ResponsiveTableColumn<T>[];rowKey:(row:T,index:number)=>React.Key;emptyText?:string}){
+  const [expanded,setExpanded]=useState<Set<React.Key>>(new Set());
+  const toggle=(key:React.Key)=>setExpanded(current=>{const next=new Set(current);if(next.has(key))next.delete(key);else next.add(key);return next});
+  return <div className="table-scroll responsive-table-wrap"><table className="responsive-table"><thead><tr>{columns.map((column,index)=><th key={index}>{column.label}</th>)}<th className="responsive-expand-head"><span className="sr-only">جزئیات</span></th></tr></thead><tbody>
+    {rows.map((row,index)=>{const key=rowKey(row,index);const isExpanded=expanded.has(key);return <React.Fragment key={key}><tr>{columns.map((column,columnIndex)=><td key={columnIndex} data-label={column.label} className={columnIndex>=3?"responsive-detail-cell":undefined}>{column.render(row)}</td>)}<td className="responsive-expand-cell">{columns.length>3&&<button type="button" className="responsive-expand-button" aria-label={isExpanded?"بستن جزئیات":"نمایش جزئیات بیشتر"} aria-expanded={isExpanded} onClick={()=>toggle(key)}><ChevronDown size={17}/></button>}</td></tr>{isExpanded&&columns.length>3&&<tr className="responsive-expand-row"><td colSpan={columns.length+1}><dl>{columns.slice(3).map((column,columnIndex)=><div key={columnIndex}><dt>{column.label}</dt><dd>{column.render(row)}</dd></div>)}</dl></td></tr>}</React.Fragment>})}
+    {!rows.length&&emptyText&&<tr><td className="empty-cell" colSpan={columns.length+1}>{emptyText}</td></tr>}
+  </tbody></table></div>;
+}
+function RecordsTable({rows,onOpen,onEdit,toast}:{rows:RecordItem[];onOpen:(r:RecordItem)=>void;onEdit?:(r:RecordItem)=>void;toast?:(s:string)=>void}) {
+  const columns:ResponsiveTableColumn<RecordItem>[]=[
+    {label:"شماره درخواست",render:r=><><b>{r.requestNumber||`#${r.id}`}</b><small className="table-sub">{r.serviceLabel||label(r.type)}</small></>},
+    {label:"متقاضی",render:r=>r.applicant?.fullName||r.applicantUser?.fullName||r.applicantNationalCode||"—"},
+    {label:"کد ملی",render:r=>r.applicantNationalCode||"—"},
+    {label:"وضعیت",render:r=><span className={`status ${r.status==="completed"?"green":r.status==="returned"?"rose":"amber"}`}><i/>{r.statusLabel||label(r.status)}</span>},
+    {label:"مبلغ قابل پرداخت",render:r=>money(r.dueAmount)},
+    {label:"تاریخ ثبت",render:r=>dateLabel(r.createdAt)},
+    {label:"عملیات",render:r=><div className="row-actions"><button className="secondary compact" onClick={()=>onOpen(r)}><Eye size={15}/> پرونده</button>{onEdit&&<button className="icon-btn" title={['draft','returned'].includes(r.status)?"ویرایش":"ویرایش فقط در وضعیت پیش‌نویس یا بازگشت‌داده‌شده مجاز است"} aria-label="ویرایش درخواست" disabled={!['draft','returned'].includes(r.status)} onClick={()=>onEdit(r)}><Pencil size={16}/></button>}</div>},
+  ];
+  return <ResponsiveTable rows={rows} columns={columns} rowKey={r=>r.id} emptyText={toast?"درخواستی با این فیلتر پیدا نشد.":"هنوز درخواستی ثبت نشده است."}/>;
+}
 
 function Pagination({page,pages,total,onChange}:{page:number;pages:number;total:number;onChange:(page:number)=>void}) {
   const current=Math.min(Math.max(1,page),Math.max(1,pages));
@@ -135,64 +174,486 @@ function Pagination({page,pages,total,onChange}:{page:number;pages:number;total:
   return <div className="pager pagination"><span>{new Intl.NumberFormat("fa-IR").format(total)} نتیجه · صفحه {new Intl.NumberFormat("fa-IR").format(current)} از {new Intl.NumberFormat("fa-IR").format(pages)}</span><div className="pagination-controls"><button className="secondary" disabled={current<=1} onClick={()=>onChange(current-1)}>قبلی</button><div className="pagination-pages">{candidates.map((n,index)=><React.Fragment key={n}>{index>0&&n-candidates[index-1]>1&&<span className="pagination-gap">…</span>}<button className={`page-number ${n===current?"active":""}`} aria-current={n===current?"page":undefined} onClick={()=>onChange(n)}>{new Intl.NumberFormat("fa-IR").format(n)}</button></React.Fragment>)}</div><button className="secondary" disabled={current>=pages} onClick={()=>onChange(current+1)}>بعدی</button></div></div>;
 }
 
-function RequestForm({service:requestedService,record,onClose,onSaved}:{service:ServiceKey|string;record?:RecordItem|null;onClose:()=>void;onSaved:()=>void}) {
-  const service=(services.some(s=>s.key===requestedService)?requestedService:serviceNav(String(requestedService))) as ServiceKey;const meta=services.find(s=>s.key===service)||services[0];const [base,setBase]=useState<any>({});const [data,setData]=useState<Record<string,any>>({});const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [apiErrors,setApiErrors]=useState<string[]>([]);const [file,setFile]=useState<File|null>(null);const [coordinateMode,setCoordinateMode]=useState<"map"|"manual">("map");const peopleOn=canUsePeople();const people=usePeople(peopleOn);const setRep=(patch:any)=>setData(d=>({...d,representation:{...(d.representation||{}),...patch}}));
-  useEffect(()=>{api<any>(`/api/${service}/base-info`).then(setBase).catch(e=>setError(msgOf(e)));if(record){setData({...record.stage1, applicant:record.applicant||{nationalCode:record.applicantNationalCode,mobile:record.applicantMobile,role:record.applicantRole,sanaRegistered:record.applicantSanaRegistered}})}},[service,record]);
-  const set=(key:string,value:any)=>setData(d=>({...d,[key]:value}));const app=data.applicant||{};const setApp=(key:string,value:any)=>setData(d=>({...d,applicant:{...(d.applicant||{}),[key]:value}}));
-  const needsRep=app.role==="natural_rep"||app.role==="legal_rep";const needsExpert=needsRep&&(app.role==="natural_rep"||data.representation?.verificationMethod==="document_upload");
-  const upload=async(kind:string)=>{if(!file)return undefined;const fd=new FormData();fd.append("file",file);fd.append("kind",kind);const d=await api<any>("/api/files",{method:"POST",body:fd});return d.file?.id;};
-  const buildPayload=async()=>{let rep=data.representation||{};if(needsRep&&file){const fileId=await upload("representation_doc");rep={...rep,document:{...(rep.document||{}),fileId,date:rep.document?.date}};}
-    const applicant=clean({nationalCode:asciiDigits(app.nationalCode||""),...(service==="claims"?{birthDate:toGregorianDate(app.birthDate)}:{}),mobile:asciiDigits(app.mobile||""),sanaRegistered:app.sanaRegistered===true||app.sanaRegistered==="true",role:app.role||"principal"});
-    const common={applicant,...(needsRep?{representation:rep}:{}),...(needsExpert&&data.expertNationalCode?{expertNationalCode:asciiDigits(data.expertNationalCode)}:{})};
-    if(service==="maps")return {...common,province:data.province,county:data.county,city:data.city,location:{lat:Number(data.lat),lng:Number(data.lng)},address:data.address,postalCode:asciiDigits(data.postalCode||"")||undefined,propertyType:data.propertyType,approximateArea:Number(data.approximateArea),usage:data.usage,ownershipType:data.ownershipType,hasBuildings:data.hasBuildings==="true"||data.hasBuildings===true,annexCount:Number(data.annexCount||0),grantAccess:data.grantAccess==="true"||data.grantAccess===true,accessList:String(data.accessList||"").split(/[ ,،]+/).filter(Boolean).map(asciiDigits),surveyorNationalCode:asciiDigits(data.surveyorNationalCode||"")};
-    if(service==="claims")return {...common,postalCode:asciiDigits(data.postalCode||""),informedOfNote5:data.informedOfNote5===true||data.informedOfNote5==="true",mapTrackingCode:data.mapTrackingCode,claimType:data.claimType,...(data.claimType==="easement"?{easement:{isOfficialOwnerOfDominant:data.isOfficialOwnerOfDominant==="true",...(data.isOfficialOwnerOfDominant==="true"?{registry:{unit:data.registryUnit,section:data.registrySection,district:data.registryDistrict,mainPlate:data.registryMainPlate,subPlate:data.registrySubPlate,separatedFrom:data.registrySeparatedFrom}}:{dominantClaimTrackingCode:data.dominantClaimTrackingCode})}}:{})};
-    return {...common,isClaimantDeceased:data.isClaimantDeceased==="true"||data.isClaimantDeceased===true,claimTrackingCode:data.claimTrackingCode,...((data.isClaimantDeceased==="true"||data.isClaimantDeceased===true)?{deceased:{nationalCode:asciiDigits(data.deceasedNationalCode||""),deathDate:toGregorianDate(data.deathDate)}}:{})};
+// ================= متن‌های سند الزامات (مو به مو) =================
+const DOC_TEXT: Record<ServiceKey, { stage1: string; art6: string; art11: string; note11: string }> = {
+  maps: {
+    stage1: "مرحله یک- ارسال داده‌های اولیه از کارگزاری به ثبت",
+    art6: "ماده ۶- کارگزاری، اقلام اطلاعاتی زیر را به سازمان ارسال می‌نماید:",
+    art11: "ماده ۱۱- هزینه انجام این خدمت توسط کارگزاری (حداکثر به میزان تعرفه اعلامی سازمان) از متقاضی به صورت علی‌الحساب دریافت می‌شود.",
+    note11: "تبصره- در صورت عدم امکان ارائه خدمت، تمامی هزینه‌های دریافتی، به جز هزینه بررسی اسناد نمایندگی توسط کارشناس (در صورت وجود) بلافاصله به متقاضی عودت می‌شود.",
+  },
+  claims: {
+    stage1: "مرحله یک- ارسال داده‌های اولیه از کارگزاری به ثبت",
+    art6: "ماده ۶- کارگزاری در آغاز فرایند، اقلام داده‌ای زیر را به سازمان ارسال می‌نماید:",
+    art11: "ماده ۱۱- هزینه درج ادعا توسط کارگزاری (حداکثر به میزان تعرفه اعلامی سازمان) از متقاضی دریافت می‌شود.",
+    note11: "تبصره- در صورت عدم امکان درج ادعا در سامانه موضوع ماده ۱۰ قانون، تمامی هزینه‌های دریافتی، به جز هزینه بررسی اسناد نمایندگی توسط کارشناس (در صورت وجود) بلافاصله به متقاضی عودت می‌شود.",
+  },
+  "action-certificates": {
+    stage1: "مرحله یک- ارسال داده‌های اولیه از کارگزاری به ثبت",
+    art6: "ماده ۶- کارگزاری مکلف است در آغاز فرایند، اقلام داده‌ای زیر را به سازمان ارسال نماید:",
+    art11: "ماده ۱۱- هزینه درج گواهی اقدام توسط کارگزاری (حداکثر به میزان تعرفه اعلامی سازمان) از متقاضی دریافت می‌شود.",
+    note11: "تبصره- در صورت عدم امکان درج گواهی اقدام در سامانه موضوع ماده ۱۰ قانون، تمامی هزینه‌های دریافتی، به جز هزینه بررسی اسناد نمایندگی توسط کارشناس (در صورت وجود) بلافاصله به متقاضی عودت می‌شود.",
+  },
+};
+const NOTE = {
+  nationalCode: "متقاضی باید دارای شرط سن قانونی (بالای ۱۸ سال) و در قید حیات باشد",
+  mobile: "شماره تلفن باید در سامانه شاهکار به نام متقاضی ثبت شده باشد",
+  sana: "متقاضی باید در سامانه ثنا ثبت نام کرده باشد.",
+  postal: "باید با املاک و اسکان متقاضی منطبق باشد",
+  note5: "متقاضی باید از مفاد تبصره مذکور مطلع باشد.",
+  mapCode: "متقاضی باید جواز دسترسی به این نقشه را در سامانه مانا داشته باشد.",
+  mapCodeFoot: "¹ در صورتی که نوع ادعا حق ارتفاق باشد، باید نقشه حق ارتفاق بارگذاری شود، نه نقشه ملک صاحب حق ارتفاق.",
+  separatedFrom: "مدعی باید مالک رسمی ملک با این مشخصات ثبتی باشد.",
+  dominantCode: "این کد رهگیری باید متعلق به مدعی باشد.",
+  legalDb: "در صورتی که گزینه «استعلام پایگاه اطلاعات اشخاص حقوقی» انتخاب شود، باید متقاضی در پایگاه اطلاعات اشخاص حقوقی به عنوان نماینده شخص حقوقی ثبت شده باشد.",
+  principalAlive: "اصیل باید در قید حیات باشد",
+  expert: "کارشناس باید از افراد مجاز برای کارشناسی موضوع ماده ۴ دستورالعمل باشد.",
+  surveyor: "کارشناس باید از افراد مجاز برای کارشناسی موضوع ماده ۵ دستورالعمل باشد و باید کد ملی وی در سامانه مانا ثبت شده باشد.",
+  claimCode1: "ملاحظه ۱: نباید از تاریخ درج ادعا در سامانه بیش از دو سال گذشته باشد. در صورتی که متقاضی در نسخه آزمایشی سامانه درج ادعا کرده باشد مبدا زمانی دو سال از زمان راه‌اندازی رسمی، محاسبه خواهد شد.",
+  claimCode2: "ملاحظه ۲: باید ادعای درج شده متعلق به متقاضی یا شخصی که متقاضی نماینده قانونی وی است، باشد.",
+  heir: "متقاضی باید بر اساس گواهی انحصار وراثت (که از سازمان ثبت احوال استعلام می‌شود) یکی از وراث متوفی یا نماینده قانونی یکی از وراث باشد",
+  deathDate: "در صورتی که مدعی فوت شده باشد، مهلت درج گواهی اقدام حداکثر پنج ماه از زمان فوت یا در سقف مهلت اقدام متوفی (هر کدام بیشتر باشد)، است.",
+  principalFoot: "¹ در صورتی که مدعی فوت شده باشد و متقاضی یکی از وراث متوفی باشد در اینجا باید گزینه اصیل را انتخاب نماید.",
+};
+const ART = {
+  map7: "ماده ۷- در صورتی که پاسخ سوال آیا متقاضی درخواست اعطای دسترسی اشخاص دیگر به نقشه را دارد؟ «بله» باشد، کارگزاری اقلام اطلاعاتی زیر را به سازمان ارسال می‌نماید:",
+  claim7: "ماده ۷- در صورتی که نوع ادعا «حق ارتفاق» باشد، اقلام اطلاعاتی زیر به سازمان ارسال می‌شود:",
+  claim7n1: "تبصره ۱- در صورتی که پاسخ سوال «بله» باشد، مشخصات ثبتی ملک صاحب حق در قالب اقلام اطلاعاتی ذیل به سازمان ارسال می‌شود:",
+  claim7n2: "تبصره ۲- در صورتی که پاسخ سوال «خیر» باشد، قلم اطلاعاتی ذیل به سازمان ارسال می‌شود:",
+  cert7: "ماده ۷- در صورتی که پاسخ سوال آیا مدعی فوت شده است؟ «بلی» باشد، قلم اطلاعاتی ذیل نیز به سازمان ارسال می‌شود:",
+  art8: "ماده ۸- در صورتی که سمت متقاضی «نماینده قانونی شخص حقوقی» باشد، اقلام اطلاعاتی زیر به سازمان ارسال می‌شود:",
+  art9: "ماده ۹- در صورتی که نحوه احراز نمایندگی «بارگذاری سند نمایندگی» باشد، اقلام اطلاعاتی زیر به سازمان ارسال می‌شود:",
+  art10: "ماده ۱۰- در صورتی که سمت متقاضی «نماینده قانونی شخص حقیقی» باشد، اقلام اطلاعاتی زیر به سازمان ارسال می‌شود:",
+  art12: "ماده ۱۲- در صورتی که سمت متقاضی «نماینده قانونی شخص حقیقی» باشد یا «نماینده قانونی شخص حقوقی» باشد و نحوه احراز نمایندگی «بارگذاری سند رسمی نمایندگی» باشد کارگزاری به منظور احراز نمایندگی، یک کارشناس امور ثبتی و حقوقی را تخصیص می‌دهد و اقلام اطلاعاتی ذیل را به سازمان ارسال می‌کند:",
+  map13: "ماده ۱۳- کارگزاری یک کارشناس نقشه برداری برای تهیه نقشه مورد تقاضا تخصیص می‌دهد و قلم اطلاعاتی ذیل را به سازمان ارسال می‌کند:",
+};
+const YES_NO = [{ value: "true", label: "بله" }, { value: "false", label: "خیر" }];
+const BALI_NO = [{ value: "true", label: "بلی" }, { value: "false", label: "خیر" }];
+const boolStr = (v: any) => (v === true || v === "true" ? "true" : v === false || v === "false" ? "false" : "");
+const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`);
+
+/** پرونده ذخیره‌شده ← وضعیت فرم (برای ویرایش، همه اقلام از جمله نمایندگی و متوفی و مختصات) */
+function recordToForm(record: RecordItem) {
+  const s = record.stage1 || {};
+  const rep = record.representation || {};
+  return {
+    applicant: {
+      nationalCode: record.applicantNationalCode || "",
+      mobile: record.applicantMobile || "",
+      sanaRegistered: s.applicantSanaStatus ?? boolStr(record.applicantSanaRegistered),
+      role: record.applicantRole || "",
+      birthDate: s.applicantBirthDate || "",
+    },
+    representation: { ...rep, document: rep.document ? { ...rep.document } : undefined },
+    expertNationalCode: s.expertNationalCode || "",
+    // نقشه
+    province: s.province || "", county: s.county || "", city: s.city || "",
+    lat: s.location?.lat ?? "", lng: s.location?.lng ?? "",
+    address: s.address || "", postalCode: s.postalCode || "",
+    propertyType: s.propertyType || "", approximateArea: s.approximateArea ?? "", usage: s.usage || "", ownershipType: s.ownershipType || "",
+    hasBuildings: boolStr(s.hasBuildings), annexCount: s.annexCount ?? "", grantAccess: boolStr(s.grantAccess),
+    accessList: (s.accessList || []).join("، "), surveyorNationalCode: s.surveyorNationalCode || "",
+    // ادعا
+    informedOfNote5: boolStr(s.informedOfNote5), mapTrackingCode: s.mapTrackingCode || record.mapTrackingCode || "", claimType: s.claimType || "",
+    isOfficialOwnerOfDominant: boolStr(s.easement?.isOfficialOwnerOfDominant), registry: { ...(s.easement?.registry || {}) },
+    dominantClaimTrackingCode: s.easement?.dominantClaimTrackingCode || "",
+    // گواهی اقدام
+    isClaimantDeceased: boolStr(s.isClaimantDeceased), claimTrackingCode: s.claimTrackingCode || record.claimTrackingCode || "",
+    deceasedNationalCode: s.deceased?.nationalCode || "", deathDate: s.deceased?.deathDate || "",
   };
-  const submit=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError("");setApiErrors([]);try{const payload=await buildPayload();const method=record?"PUT":"POST";const path=record?`/api/${service}/${record.id}`:`/api/${service}`;await api(path,json(method,payload));onSaved()}catch(e:any){setError(msgOf(e));setApiErrors(errorFields(e));}finally{setBusy(false)}};
-  const repRoleOpts=base.applicantRoles; const enumSelect=(key:string)=>(base[key]||[]).map((o:any)=>{const option=typeof o==="string"?{value:o,label:label(o)}:o;if(service==="action-certificates"&&key==="representationVerificationMethods"&&option.value==="legal_db_inquiry")return {...option,label:"استعلام از پایگاه اطلاعات اشخاص حقوقی"};return option;});
-  return <ModalShell title={record?`ویرایش ${meta.singular}`:`ثبت ${meta.singular} جدید`} onClose={onClose} wide><form onSubmit={submit}>{(error||apiErrors.length>0)&&<ErrorBox text={[error,...apiErrors].filter(Boolean).join(" · ")}/>}<h3 className="section-title">اطلاعات متقاضی</h3><div className="form-grid">{peopleOn&&<PersonSelect label="انتخاب متقاضی از داده‌های اولیه" people={people} type="natural" value={app.nationalCode} onPick={p=>setData(d=>({...d,applicant:{...(d.applicant||{}),nationalCode:p.nationalCode,mobile:p.mobile||"",birthDate:p.birthDate||""},postalCode:d.postalCode||p.postalCode||"",address:d.address||p.address||""}))}/>}<Input readOnly={peopleOn} label="کد ملی متقاضی" hint={service==="action-certificates"?"متقاضی باید دارای شرط سن قانونی (بالای ۱۸ سال) و در قید حیات باشد.":undefined} required value={app.nationalCode||""} onChange={v=>setApp("nationalCode",v)} maxLength={10}/>{service==="claims"&&<DateInput disabled={peopleOn} label="تاریخ تولد متقاضی" required value={app.birthDate} onChange={v=>setApp("birthDate",v)}/>}<Input readOnly={peopleOn} label="شماره تلفن همراه متقاضی" hint={service==="action-certificates"?"شماره تلفن باید در سامانه شاهکار به نام متقاضی ثبت شده باشد.":undefined} required value={app.mobile||""} onChange={v=>setApp("mobile",v)} maxLength={11}/><SelectInput label="سمت متقاضی" hint={service==="action-certificates"?"اطلاعات پایه (اصیل/نماینده قانونی شخص حقیقی/نماینده قانونی شخص حقوقی)":undefined} required value={app.role||"principal"} onChange={v=>setApp("role",v)} options={repRoleOpts}/><SelectInput label="وضعیت ثبت نام متقاضی در سامانه ثنا" hint={service==="action-certificates"?"متقاضی باید در سامانه ثنا ثبت نام کرده باشد.":undefined} required value={String(app.sanaRegistered??true)} onChange={v=>setApp("sanaRegistered",v==="true")} options={service==="action-certificates"?[{value:"true",label:"ثبت نام کرده است"},{value:"false",label:"ثبت نام نکرده است"}]:[{value:"true",label:"بله"},{value:"false",label:"خیر"}]}/>{needsRep&&<><SelectInput label="نحوه احراز نمایندگی" required hint={service==="action-certificates"&&app.role==="legal_rep"?"در صورتی که گزینه «استعلام از پایگاه اطلاعات اشخاص حقوقی» انتخاب شود، متقاضی باید در پایگاه اطلاعات اشخاص حقوقی به عنوان نماینده شخص حقوقی ثبت شده باشد.":undefined} value={data.representation?.verificationMethod||"document_upload"} onChange={v=>setData(d=>({...d,representation:{...(d.representation||{}),verificationMethod:v}}))} options={enumSelect("representationVerificationMethods")}/>{app.role==="natural_rep"?<>{peopleOn&&<PersonSelect label="انتخاب اصیل از داده‌های اولیه" people={people} type="natural" value={data.representation?.principalNationalCode} onPick={p=>setRep({principalNationalCode:p.nationalCode,principalBirthDate:p.birthDate||""})}/>}<Input readOnly={peopleOn} label="کد ملی اصیل" required value={data.representation?.principalNationalCode||""} onChange={v=>setData(d=>({...d,representation:{...(d.representation||{}),principalNationalCode:v}}))}/>{service==="claims"&&<DateInput disabled={peopleOn} label="تاریخ تولد اصیل" required value={data.representation?.principalBirthDate} onChange={v=>setData(d=>({...d,representation:{...(d.representation||{}),principalBirthDate:v}}))}/>}</>:<>{peopleOn&&<PersonSelect label="انتخاب شخص حقوقی از داده‌های اولیه" people={people} type="legal" value={data.representation?.legalNationalId} onPick={p=>setRep({legalNationalId:p.nationalCode,establishmentDate:p.birthDate||""})}/>}<Input readOnly={peopleOn} label="شناسه ملی شخص حقوقی" required value={data.representation?.legalNationalId||""} onChange={v=>setData(d=>({...d,representation:{...(d.representation||{}),legalNationalId:v}}))}/>{service==="claims"&&<DateInput disabled={peopleOn} label="تاریخ تأسیس شخص حقوقی" required value={data.representation?.establishmentDate} onChange={v=>setData(d=>({...d,representation:{...(d.representation||{}),establishmentDate:v}}))}/>}</>}{data.representation?.verificationMethod!=="legal_db_inquiry"&&<><DateInput label="تاریخ تنظیم سند نمایندگی" required pastOnly value={data.representation?.document?.date||""} onChange={v=>setData(d=>({...d,representation:{...(d.representation||{}),document:{...(d.representation?.document||{}),date:v}}}))}/><FileInput label="تصویر سند نمایندگی" required onChange={setFile}/>{service==="action-certificates"&&<><Input label="شناسه سند رسمی نمایندگی" value={data.representation?.document?.officialDocId||""} onChange={v=>setData(d=>({...d,representation:{...(d.representation||{}),document:{...(d.representation?.document||{}),officialDocId:v}}}))}/><Input label="رمز تصدیق" value={data.representation?.document?.verificationCode||""} onChange={v=>setData(d=>({...d,representation:{...(d.representation||{}),document:{...(d.representation?.document||{}),verificationCode:v}}}))}/></>}</>}</>}{needsExpert&&<Input label="کد ملی کارشناس امور ثبتی و حقوقی" hint={service==="action-certificates"?"کارشناس باید از افراد مجاز برای کارشناسی باشد.":undefined} required value={data.expertNationalCode||""} onChange={v=>set("expertNationalCode",v)} />}</div>
-      {service==="maps"&&<><h3 className="section-title">موقعیت ملک</h3><div className="form-grid"><CoordinateMapPicker lat={data.lat??data.location?.lat??null} lng={data.lng??data.location?.lng??null} onChange={(lat,lng)=>setData(d=>({...d,lat:String(lat),lng:String(lng)}))}/><div className="coordinate-mode wide" role="group" aria-label="روش تعیین موقعیت"><button type="button" className={coordinateMode==="map"?"selected":""} onClick={()=>setCoordinateMode("map")}>انتخاب روی نقشه</button><button type="button" className={coordinateMode==="manual"?"selected":""} onClick={()=>setCoordinateMode("manual")}>ورود دستی مختصات</button></div><Input label="عرض جغرافیایی (lat)" required type="number" step="any" readOnly={coordinateMode==="map"} value={data.lat??data.location?.lat??""} onChange={v=>set("lat",v)} hint={coordinateMode==="map"?"بین ۲۴ تا ۴۰٫۵ — با کلیک روی نقشه پر می‌شود":"بین ۲۴ تا ۴۰٫۵"}/><Input label="طول جغرافیایی (lng)" required type="number" step="any" readOnly={coordinateMode==="map"} value={data.lng??data.location?.lng??""} onChange={v=>set("lng",v)} hint={coordinateMode==="map"?"بین ۴۳٫۵ تا ۶۴ — با کلیک روی نقشه پر می‌شود":"بین ۴۳٫۵ تا ۶۴"}/></div><h3 className="section-title">مشخصات ملک</h3><div className="form-grid"><Input label="استان" required value={data.province||""} onChange={v=>set("province",v)}/><Input label="شهرستان" required value={data.county||""} onChange={v=>set("county",v)}/><Input label="شهر / روستا" required value={data.city||""} onChange={v=>set("city",v)}/><Input label="نشانی ملک" required value={data.address||""} onChange={v=>set("address",v)} wide/><Input label="کد پستی" value={data.postalCode||""} onChange={v=>set("postalCode",v)}/><SelectInput label="نوع ملک" required value={data.propertyType||""} onChange={v=>set("propertyType",v)} options={enumSelect("propertyTypes")}/><Input label="مساحت تقریبی (متر مربع)" required type="number" value={data.approximateArea||""} onChange={v=>set("approximateArea",v)}/><SelectInput label="کاربری" required value={data.usage||""} onChange={v=>set("usage",v)} options={enumSelect("propertyUsages")}/><SelectInput label="نوع مالکیت" required value={data.ownershipType||""} onChange={v=>set("ownershipType",v)} options={enumSelect("ownershipTypes")}/><SelectInput label="ملک اعیانی دارد؟" required value={String(data.hasBuildings??false)} onChange={v=>set("hasBuildings",v)} options={[{value:"true",label:"بله"},{value:"false",label:"خیر"}]}/><Input label="تعداد منضمات" type="number" value={data.annexCount??0} onChange={v=>set("annexCount",v)}/><SelectInput label="اعطای دسترسی به دیگران" required value={String(data.grantAccess??false)} onChange={v=>set("grantAccess",v)} options={[{value:"true",label:"بله"},{value:"false",label:"خیر"}]}/>{data.grantAccess==="true"&&<Input label="کدهای ملی/شناسه‌ها (با ویرگول جدا شود)" value={data.accessList||""} onChange={v=>set("accessList",v)} wide/>}<Input label="کد ملی نقشه‌بردار" required value={data.surveyorNationalCode||""} onChange={v=>set("surveyorNationalCode",v)} hint="کاربر فعال با نقش نقشه‌بردار"/></div></>}
-      {service==="claims"&&<><h3 className="section-title">اطلاعات درج ادعا</h3><div className="form-grid"><Input label="کد پستی متقاضی" required value={data.postalCode||""} onChange={v=>set("postalCode",v)}/><Input label="کد رهگیری نقشه" required value={data.mapTrackingCode||""} onChange={v=>set("mapTrackingCode",v)}/><SelectInput label="نوع ادعا" required value={data.claimType||""} onChange={v=>set("claimType",v)} options={enumSelect("claimTypes")}/><SelectInput label="از تبصره ۵ ماده ۱۰ مطلع هستم" required value={String(data.informedOfNote5??false)} onChange={v=>set("informedOfNote5",v)} options={[{value:"true",label:"بله"},{value:"false",label:"خیر"}]}/><p className="legal-note wide">تبصره ۵ ماده ۱۰ قانون: اعلام ادعای خلاف واقع موجب مسئولیت قانونی است؛ صحت اطلاعات و مدارک را پیش از ارسال بررسی کنید.</p>{data.claimType==="easement"&&<><SelectInput label="مالک رسمی ملک صاحب حق هستید؟" required value={data.isOfficialOwnerOfDominant||""} onChange={v=>set("isOfficialOwnerOfDominant",v)} options={[{value:"true",label:"بله"},{value:"false",label:"خیر"}]}/>{data.isOfficialOwnerOfDominant==="true"?<><Input label="واحد ثبتی" value={data.registryUnit||""} onChange={v=>set("registryUnit",v)}/><Input label="بخش ثبتی" value={data.registrySection||""} onChange={v=>set("registrySection",v)}/><Input label="ناحیه" value={data.registryDistrict||""} onChange={v=>set("registryDistrict",v)}/><Input label="پلاک اصلی" value={data.registryMainPlate||""} onChange={v=>set("registryMainPlate",v)}/><Input label="پلاک فرعی" value={data.registrySubPlate||""} onChange={v=>set("registrySubPlate",v)}/><Input label="مفروز از" value={data.registrySeparatedFrom||""} onChange={v=>set("registrySeparatedFrom",v)}/></>:<Input label="کد رهگیری ادعا" value={data.dominantClaimTrackingCode||""} onChange={v=>set("dominantClaimTrackingCode",v)}/>}</>}</div></>}
-      {service==="action-certificates"&&<div className="certificate-intake">
-        <section className="certificate-group"><div className="certificate-group-heading"><div><h4>اطلاعات ادعا <small>ماده ۶</small></h4></div></div><div className="form-grid"><Input label="کد رهگیری درج ادعا" hint="نباید از تاریخ درج ادعا در سامانه بیش از دو سال گذشته باشد. در صورتی که متقاضی در نسخه آزمایشی سامانه درج ادعا کرده باشد، مبدأ زمانی دو سال از زمان راه‌اندازی رسمی، محاسبه خواهد شد." required value={data.claimTrackingCode||""} onChange={v=>set("claimTrackingCode",v)}/><SelectInput label="آیا مدعی فوت شده است؟" required value={String(data.isClaimantDeceased??false)} onChange={v=>set("isClaimantDeceased",v)} options={[{value:"false",label:"خیر"},{value:"true",label:"بلی"}]}/></div></section>
-        {data.isClaimantDeceased==="true"&&<section className="certificate-group"><div className="certificate-group-heading"><div><h4>اطلاعات متوفی <small>ماده ۷</small></h4></div></div><div className="form-grid">{peopleOn&&<PersonSelect label="انتخاب متوفی از داده‌های اولیه" people={people} type="natural" value={data.deceasedNationalCode} onPick={p=>set("deceasedNationalCode",p.nationalCode)}/>}<Input readOnly={peopleOn} label="کد ملی متوفی" hint="متقاضی بر اساس گواهی انحصار وراثت (که از سازمان ثبت احوال استعلام می‌شود)، یکی از وراث متوفی یا نماینده قانونی یکی از وراث باشد." required value={data.deceasedNationalCode||""} onChange={v=>set("deceasedNationalCode",v)}/><DateInput label="تاریخ فوت مدعی" hint="در صورتی که مدعی فوت شده باشد، مهلت درج گواهی اقدام حداکثر پنج ماه از زمان فوت یا با سقف مهلت اقدام متوفی (هر کدام بیشتر) است." required pastOnly value={data.deathDate} onChange={v=>set("deathDate",v)}/></div><p className="field-note">در صورتی که مدعی فوت شده باشد و متقاضی یکی از وراث متوفی باشد، در اینجا باید گزینه اصیل را انتخاب نماید.</p></section>}
-        <section className="notes-box"><h4>ملاحظات</h4><p className="field-note">ملاحظه ۱ ماده ۶- نباید از تاریخ درج ادعا در سامانه بیش از دو سال گذشته باشد.</p><p className="field-note">ملاحظه ۲ ماده ۶- باید ادعای درج شده متعلق به متقاضی یا شخصی که متقاضی نماینده قانونی وی است، باشد.</p></section>
-        <p className="field-note legal-note">ماده ۱۳-پس از ارسال داده‌های اولیه توسط کارگزاری، سازمان رعایت تمام ملاحظات لازم و مشخص شده در آن مرحله را کنترل نموده و در صورت عدم رعایت هر یک از ملاحظات، درخواست بازگشت داده خواهد شد. در صورت رعایت کلیه ملاحظات سازمان، پیامی مبنی بر اخذ رضایت از متقاضی برای دریافت خدمت به همراه رمز مصرف یکبار مصرف به شماره تلفن همراه وی ارسال می‌کند.</p>
-        <p className="field-note legal-note">ماده ۱۱- هزینه درج گواهی اقدام توسط کارگزاری (حداکثر به میزان تعرفه اعلامی سازمان) دریافت می‌شود. تبصره- در صورت عدم امکان درج گواهی اقدام در سامانه موضوع ماده ۱۰ قانون، تمامی هزینه‌های دریافتی به جز هزینه بررسی اسناد نمایندگی توسط کارشناسان (در صورت وجود) بلافاصله به متقاضی عودت می‌شود.</p>
+}
+
+function DocGroup({ title, intro, tone = "blue", children, foot }: { title?: string; intro?: string; tone?: string; children: React.ReactNode; foot?: string }) {
+  return <section className={`doc-group tone-${tone}`}>{title && <h4 className="doc-group-title">{title}</h4>}{intro && <p className="doc-article">{intro}</p>}<div className="form-grid">{children}</div>{foot && <p className="doc-foot">{foot}</p>}</section>;
+}
+
+function RequestSection({ title, number, tone = "blue", children, foot }: { title: string; number: string; tone?: string; children: React.ReactNode; foot?: string }) {
+  return <section className={`request-form-group ${tone}-request-group`}>
+    <header className="request-form-group-heading"><span className="request-group-number">{number}</span><div><h3>{title}</h3></div></header>
+    <div className="form-grid">{children}</div>
+    {foot && <p className="doc-foot request-section-foot">{foot}</p>}
+  </section>;
+}
+
+const OUTCOME_UI: Record<string, { icon: "success" | "error" | "warning" | "info"; title: string }> = {
+  consent: { icon: "success", title: "ثبت و به سازمان ارسال شد" },
+  expert_review: { icon: "info", title: "ثبت شد و به کارشناس ارجاع شد" },
+  returned: { icon: "error", title: "ثبت شد؛ سازمان درخواست را بازگشت داد" },
+  payment_required: { icon: "warning", title: "ثبت شد؛ منتظر دریافت هزینه" },
+};
+
+function RequestForm({ service: requestedService, record, onClose, onSaved }: { service: ServiceKey | string; record?: RecordItem | null; onClose: () => void; onSaved: (r?: RecordItem) => void }) {
+  const service = (services.some(s => s.key === requestedService) ? requestedService : serviceNav(String(requestedService))) as ServiceKey;
+  const meta = services.find(s => s.key === service) || services[0];
+  const T = DOC_TEXT[service];
+  const [base, setBase] = useState<any>({});
+  const [data, setData] = useState<Record<string, any>>(() => (record ? recordToForm(record) : { applicant: {}, representation: {}, registry: {} }));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [apiErrors, setApiErrors] = useState<string[]>([]);
+  const [file, setFile] = useState<File | null>(null);
+  const [coordinateMode, setCoordinateMode] = useState<"map" | "manual">("map");
+  const [paid, setPaid] = useState(false);
+  const [payRef, setPayRef] = useState("");
+  const idemKey = useMemo(() => newKey(), []); // یک کلید برای هر بار باز شدن فرم: کلیک دوباره، درخواست تکراری نمی‌سازد
+  useEffect(() => { api<any>(`/api/${service}/base-info`).then(setBase).catch(e => setError(msgOf(e))); }, [service]);
+
+  const set = (key: string, value: any) => setData(d => ({ ...d, [key]: value }));
+  const app = data.applicant || {};
+  const setApp = (key: string, value: any) => setData(d => ({ ...d, applicant: { ...(d.applicant || {}), [key]: value } }));
+  const rep = data.representation || {};
+  const setRep = (patch: any) => setData(d => ({ ...d, representation: { ...(d.representation || {}), ...patch } }));
+  const setDoc = (patch: any) => setData(d => ({ ...d, representation: { ...(d.representation || {}), document: { ...(d.representation?.document || {}), ...patch } } }));
+  const setReg = (k: string, v: any) => setData(d => ({ ...d, registry: { ...(d.registry || {}), [k]: v } }));
+  const isLegal = app.role === "legal_rep";
+  const isNatural = app.role === "natural_rep";
+  const needsDoc = isNatural || (isLegal && rep.verificationMethod === "document_upload");
+  const needsExpert = needsDoc;
+  const opts = (key: string) => (base[key] || []).map((o: any) => (typeof o === "string" ? { value: o, label: label(o) } : o));
+  const fee = Number(base.tariff?.amount || 0) + (needsExpert ? Number(base.tariff?.expertReviewFee || 0) : 0);
+  const existingDocFile = rep.document?.fileId;
+
+  const uploadDoc = async () => {
+    if (!file) return existingDocFile;
+    const fd = new FormData(); fd.append("file", file); fd.append("kind", "representation_doc");
+    const d = await api<any>("/api/files", { method: "POST", body: fd });
+    return d.file?.id;
+  };
+
+  const buildPayload = async () => {
+    const applicant = clean({
+      nationalCode: asciiDigits(app.nationalCode || ""),
+      ...(service === "claims" ? { birthDate: toGregorianDate(app.birthDate) } : {}),
+      mobile: asciiDigits(app.mobile || ""),
+      sanaRegistered: app.sanaRegistered === "true" ? true : app.sanaRegistered === "false" ? false : undefined,
+      role: app.role || undefined,
+    });
+    let representation: any;
+    if (isLegal || isNatural) {
+      const document = needsDoc ? clean({
+        fileId: await uploadDoc(),
+        date: toGregorianDate(rep.document?.date),
+        officialDocId: rep.document?.officialDocId?.trim() || undefined,
+        verificationCode: rep.document?.verificationCode?.trim() || undefined,
+      }) : undefined;
+      representation = isLegal
+        ? clean({ legalNationalId: asciiDigits(rep.legalNationalId || ""), ...(service === "claims" ? { establishmentDate: toGregorianDate(rep.establishmentDate) } : {}), verificationMethod: rep.verificationMethod || undefined, document })
+        : clean({ principalNationalCode: asciiDigits(rep.principalNationalCode || ""), ...(service === "claims" ? { principalBirthDate: toGregorianDate(rep.principalBirthDate) } : {}), document });
+    }
+    const common = { applicant, ...(representation ? { representation } : {}), ...(needsExpert && data.expertNationalCode ? { expertNationalCode: asciiDigits(data.expertNationalCode) } : {}) };
+    const bool = (v: any) => (v === "true" ? true : v === "false" ? false : undefined);
+    if (service === "maps") return {
+      ...common, province: data.province, county: data.county, city: data.city,
+      location: { lat: Number(data.lat), lng: Number(data.lng) }, address: data.address,
+      postalCode: asciiDigits(data.postalCode || "") || undefined,
+      propertyType: data.propertyType || undefined, approximateArea: data.approximateArea === "" ? undefined : Number(asciiDigits(String(data.approximateArea))),
+      usage: data.usage || undefined, ownershipType: data.ownershipType || undefined, hasBuildings: bool(data.hasBuildings),
+      annexCount: data.annexCount === "" ? undefined : Number(asciiDigits(String(data.annexCount))), grantAccess: bool(data.grantAccess),
+      accessList: data.grantAccess === "true" ? String(data.accessList || "").split(/[\s,،]+/).filter(Boolean).map(asciiDigits) : [],
+      surveyorNationalCode: asciiDigits(data.surveyorNationalCode || ""),
+    };
+    if (service === "claims") return {
+      ...common, postalCode: asciiDigits(data.postalCode || ""), informedOfNote5: bool(data.informedOfNote5),
+      mapTrackingCode: data.mapTrackingCode?.trim(), claimType: data.claimType || undefined,
+      ...(data.claimType === "easement" ? { easement: { isOfficialOwnerOfDominant: bool(data.isOfficialOwnerOfDominant), ...(data.isOfficialOwnerOfDominant === "true" ? { registry: data.registry || {} } : { dominantClaimTrackingCode: data.dominantClaimTrackingCode?.trim() }) } } : {}),
+    };
+    const deceased = data.isClaimantDeceased === "true";
+    return { ...common, isClaimantDeceased: bool(data.isClaimantDeceased), claimTrackingCode: data.claimTrackingCode?.trim(), ...(deceased ? { deceased: { nationalCode: asciiDigits(data.deceasedNationalCode || ""), deathDate: toGregorianDate(data.deathDate) } } : {}) };
+  };
+
+  const save = async (sendNow: boolean) => {
+    setError(""); setApiErrors([]);
+    if (sendNow && base.requirePayment && fee > 0 && !paid && !(record && Number(record.dueAmount) === 0)) {
+      await alertError("پیش از ارسال به سازمان، دریافت هزینه از متقاضی را تأیید کنید (ماده ۱۱).");
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload: any = await buildPayload();
+      if (sendNow) payload.payment = { confirmed: paid, reference: payRef.trim() || undefined };
+      const qs = sendNow ? "?submit=1" : "";
+      const init = json(record ? "PUT" : "POST", payload);
+      if (!record) init.headers = { "Idempotency-Key": idemKey };
+      const d = await api<any>(record ? `/api/${service}/${record.id}${qs}` : `/api/${service}${qs}`, init);
+      if (!sendNow) {
+        alertSuccess(d.duplicate ? "این درخواست قبلاً ثبت شده بود؛ درخواست تکراری ساخته نشد" : (d.message || "پیش‌نویس ذخیره شد"));
+      } else {
+        const ui = OUTCOME_UI[d.outcome] || { icon: "info" as const, title: "درخواست ثبت شد" };
+        const details = (d.orgErrors || []).map((x: any) => { const f = fieldLabel(x.field || ""); const m = faText(x.message || ""); return f ? `${f}: ${m}` : m; });
+        await alertOutcome({
+          icon: ui.icon, title: ui.title, text: faText(d.message || ""), details,
+          simulation: (d.simulationRules || []).map((r: any) => `${r.title}: ${r.value}${r.source === "env" ? " (تنظیمات سرور)" : ""}`),
+          extra: [d.request?.requestNumber ? `شماره درخواست: ${d.request.requestNumber}` : "", d.devOtp ? `رمز یکبارمصرف (فقط محیط آزمایشی): ${d.devOtp}` : "", d.duplicate ? "این فرم قبلاً ثبت شده بود؛ درخواست تکراری ساخته نشد." : ""].filter(Boolean).join(" · "),
+        });
+      }
+      onSaved(d.request);
+    } catch (e: any) {
+      const m = msgOf(e); const f = errorFields(e);
+      setError(m); setApiErrors(f); alertError(m, f);
+    } finally { setBusy(false); }
+  };
+
+  const applicantGroup = <RequestSection title="اطلاعات اولیه متقاضی" number="۱" tone="blue">
+    <Input label="کد ملی متقاضی" required hint={NOTE.nationalCode} value={app.nationalCode || ""} onChange={v => setApp("nationalCode", v)} maxLength={10} />
+    {service === "claims" && <DateInput label="تاریخ تولد متقاضی" required pastOnly value={app.birthDate} onChange={v => setApp("birthDate", v)} />}
+    <Input label="شماره تلفن همراه متقاضی" required hint={NOTE.mobile} value={app.mobile || ""} onChange={v => setApp("mobile", v)} maxLength={11} />
+    <SelectInput label="وضعیت ثبت نام متقاضی در سامانه ثنا قوه قضاییه" required hint={NOTE.sana} value={app.sanaRegistered ?? ""} onChange={v => setApp("sanaRegistered", v)} options={opts("sanaStatuses")} />
+    <SelectInput label="سمت متقاضی" required value={app.role || ""} onChange={v => setApp("role", v)} options={opts("applicantRoles").map((o: any) => (service === "action-certificates" && o.value === "principal" ? { ...o, label: `${o.label}¹` } : o))} hint={service === "action-certificates" ? NOTE.principalFoot : undefined} />
+    {service === "claims" && <Input label="کد پستی متقاضی" required hint={NOTE.postal} value={data.postalCode || ""} onChange={v => set("postalCode", v)} maxLength={10} />}
+  </RequestSection>;
+
+  const docFields = (official: boolean) => <>
+    <FileInput label={official ? "تصویر سند رسمی نمایندگی" : "تصویر سند نمایندگی"} required={!existingDocFile} onChange={setFile} hint={existingDocFile ? "سند قبلی ثبت شده است؛ فقط برای جایگزینی، فایل جدید انتخاب کنید." : undefined} />
+    <DateInput label="تاریخ تنظیم سند نمایندگی" required pastOnly value={rep.document?.date || ""} onChange={v => setDoc({ date: v })} />
+    <Input label="شناسه سند رسمی نمایندگی" value={rep.document?.officialDocId || ""} onChange={v => setDoc({ officialDocId: v })} />
+    <Input label="رمز تصدیق" value={rep.document?.verificationCode || ""} onChange={v => setDoc({ verificationCode: v })} />
+  </>;
+
+  const representationGroups = <>
+    {isLegal && <DocGroup intro={ART.art8} tone="violet">
+      <Input label="شناسه ملی شخص حقوقی" required value={rep.legalNationalId || ""} onChange={v => setRep({ legalNationalId: v })} maxLength={11} />
+      {service === "claims" && <DateInput label="تاریخ تأسیس شخص حقوقی" required pastOnly value={rep.establishmentDate} onChange={v => setRep({ establishmentDate: v })} />}
+      <SelectInput label="نحوه احراز نمایندگی" required hint={NOTE.legalDb} value={rep.verificationMethod || ""} onChange={v => setRep({ verificationMethod: v })} options={opts("representationVerificationMethods")} />
+    </DocGroup>}
+    {isLegal && rep.verificationMethod === "document_upload" && <DocGroup intro={ART.art9} tone="violet">{docFields(false)}</DocGroup>}
+    {isNatural && <DocGroup intro={ART.art10} tone="violet">
+      <Input label="کد ملی اصیل" required hint={service === "action-certificates" ? undefined : NOTE.principalAlive} value={rep.principalNationalCode || ""} onChange={v => setRep({ principalNationalCode: v })} maxLength={10} />
+      {service === "claims" && <DateInput label="تاریخ تولد اصیل" required pastOnly value={rep.principalBirthDate} onChange={v => setRep({ principalBirthDate: v })} />}
+      {docFields(true)}
+    </DocGroup>}
+  </>;
+  // ماده ۱۲ (بعد از ماده ۱۱ هزینه، مطابق ترتیب سند)
+  const expertGroup = needsExpert && <DocGroup intro={ART.art12} tone="teal">
+    <Input label="کد ملی کارشناس امور ثبتی و حقوقی" required hint={NOTE.expert} value={data.expertNationalCode || ""} onChange={v => set("expertNationalCode", v)} maxLength={10} />
+  </DocGroup>;
+
+  const mapGroups = service === "maps" && <>
+    <RequestSection title="اطلاعات مکانی ملک" number="۲" tone="green">
+      <Input label="استان" required value={data.province || ""} onChange={v => set("province", v)} />
+      <Input label="شهرستان" required value={data.county || ""} onChange={v => set("county", v)} />
+      <Input label="شهر/روستا" required value={data.city || ""} onChange={v => set("city", v)} />
+      <CoordinateMapPicker lat={data.lat} lng={data.lng} onChange={(lat, lng) => setData(d => ({ ...d, lat: String(lat), lng: String(lng) }))} />
+      <div className="coordinate-mode wide" role="group" aria-label="نحوه تعیین مختصات"><button type="button" className={coordinateMode === "map" ? "selected" : ""} onClick={() => setCoordinateMode("map")}>انتخاب روی نقشه</button><button type="button" className={coordinateMode === "manual" ? "selected" : ""} onClick={() => setCoordinateMode("manual")}>ورود دستی</button></div>
+      <Input label="عرض جغرافیایی" required type="number" step="any" readOnly={coordinateMode === "map"} value={data.lat ?? ""} onChange={v => set("lat", v)} hint="بین ۲۴ تا ۴۰٫۵" />
+      <Input label="طول جغرافیایی" required type="number" step="any" readOnly={coordinateMode === "map"} value={data.lng ?? ""} onChange={v => set("lng", v)} hint="بین ۴۳٫۵ تا ۶۴" />
+      <Input label="نشانی ملک" required value={data.address || ""} onChange={v => set("address", v)} wide />
+      <Input label="کدپستی" value={data.postalCode || ""} onChange={v => set("postalCode", v)} maxLength={10} />
+    </RequestSection>
+    <RequestSection title="اطلاعات ملک" number="۳" tone="amber">
+      <SelectInput label="نوع ملک" required value={data.propertyType || ""} onChange={v => set("propertyType", v)} options={opts("propertyTypes")} />
+      <Input label="مساحت تقریبی ملک" required type="number" value={data.approximateArea ?? ""} onChange={v => set("approximateArea", v)} />
+      <SelectInput label="کاربری ملک" required value={data.usage || ""} onChange={v => set("usage", v)} options={opts("propertyUsages")} />
+      <SelectInput label="نوع مالکیت" required value={data.ownershipType || ""} onChange={v => set("ownershipType", v)} options={opts("ownershipTypes")} />
+      <SelectInput label="آیا ملک اعیانی دارد؟" required value={data.hasBuildings ?? ""} onChange={v => set("hasBuildings", v)} options={YES_NO} />
+      <Input label="تعداد منضمات (از قبیل پارکینگ و انباری)" required type="number" value={data.annexCount ?? ""} onChange={v => set("annexCount", v)} hint="عددی از ۰ تا ..." />
+    </RequestSection>
+    <RequestSection title="درخواست اعطای دسترسی اشخاص دیگر به نقشه" number="۴" tone="violet">
+      <SelectInput label="آیا متقاضی درخواست اعطای دسترسی اشخاص دیگر به نقشه را دارد؟" required value={data.grantAccess ?? ""} onChange={v => set("grantAccess", v)} options={YES_NO} />
+    </RequestSection>
+    {data.grantAccess === "true" && <DocGroup intro={ART.map7} tone="violet">
+      <Input label="لیست کد ملی و یا شناسه ملی اشخاصی که قرار است به نقشه دسترسی داشته باشد" required wide value={data.accessList || ""} onChange={v => set("accessList", v)} hint="برای اشخاص حقیقی کد ملی و برای اشخاص حقوقی شناسه ملی (چند مورد را با ویرگول جدا کنید)" />
+    </DocGroup>}
+  </>;
+
+  const alreadyPaid = record && Number(record.paidAmount) > 0 && Number(record.dueAmount) === 0;
+  // گروه‌ها مطابق جدول ماده ۶ سند درج ادعا: ۲) اطلاع متقاضی از مفاد تبصره ۵ ماده ۱۰ قانون، ۳) نقشه، ۴) اطلاعات کلی ادعا
+  const claimGroups = service === "claims" && <>
+  <RequestSection title="اطلاع متقاضی از مفاد تبصره ۵ ماده ۱۰ قانون" number="۲" tone="amber">
+    <SelectInput label="اعلام اطلاع متقاضی از مفاد تبصره ۵ ماده ۱۰ قانون" required hint={NOTE.note5} value={data.informedOfNote5 ?? ""} onChange={v => set("informedOfNote5", v)} options={[{ value: "true", label: "مطلع هستم" }, { value: "false", label: "مطلع نیستم" }]} />
+  </RequestSection>
+  <RequestSection title="نقشه" number="۳" tone="green" foot={NOTE.mapCodeFoot}>
+    <Input label="کد رهگیری نقشه¹" required hint={NOTE.mapCode} value={data.mapTrackingCode || ""} onChange={v => set("mapTrackingCode", v)} />
+  </RequestSection>
+  <RequestSection title="اطلاعات کلی ادعا" number="۴" tone="violet">
+    <section className="claim-subsection wide">
+      <SelectInput label="نوع ادعا" required value={data.claimType || ""} onChange={v => set("claimType", v)} options={opts("claimTypes")} />
+      {data.claimType === "easement" && <div className="claim-conditional-block wide"><p className="doc-article">{ART.claim7}</p><div className="form-grid">
+        <SelectInput label="آیا مدعی مالک رسمی ملک صاحب حق ارتفاق است؟" required value={data.isOfficialOwnerOfDominant ?? ""} onChange={v => set("isOfficialOwnerOfDominant", v)} options={YES_NO} />
+      </div></div>}
+      {data.claimType === "easement" && data.isOfficialOwnerOfDominant === "true" && <div className="claim-conditional-block wide"><p className="doc-article">{ART.claim7n1}</p><div className="form-grid">
+        <Input label="واحد ثبتی" required value={data.registry?.unit || ""} onChange={v => setReg("unit", v)} />
+        <Input label="بخش ثبتی" required value={data.registry?.section || ""} onChange={v => setReg("section", v)} />
+        <Input label="ناحیه ثبتی" required value={data.registry?.district || ""} onChange={v => setReg("district", v)} />
+        <Input label="پلاک اصلی ثبتی" required value={data.registry?.mainPlate || ""} onChange={v => setReg("mainPlate", v)} />
+        <Input label="پلاک فرعی ثبتی" required value={data.registry?.subPlate || ""} onChange={v => setReg("subPlate", v)} />
+        <Input label="مفروز از" required hint={NOTE.separatedFrom} value={data.registry?.separatedFrom || ""} onChange={v => setReg("separatedFrom", v)} />
+      </div></div>}
+      {data.claimType === "easement" && data.isOfficialOwnerOfDominant === "false" && <div className="claim-conditional-block wide"><p className="doc-article">{ART.claim7n2}</p><div className="form-grid">
+        <Input label="کد رهگیری ثبت ادعای مالکیت عین یا منافع یا حق انتفاع ملک صاحب حق" required wide hint={NOTE.dominantCode} value={data.dominantClaimTrackingCode || ""} onChange={v => set("dominantClaimTrackingCode", v)} />
+      </div></div>}
+      <div className="claim-fee-block wide"><p className="doc-article">{T.art11}</p>
+        <div className="fee-line"><span>تعرفه خدمت:</span><b>{money(fee)}</b></div>
+        {alreadyPaid ? <p className="field-note">هزینه این درخواست قبلاً دریافت شده است.</p> : base.requirePayment && fee > 0 ? <>
+          <label className="check-line"><input type="checkbox" checked={paid} onChange={e => setPaid(e.target.checked)} /> هزینه علی‌الحساب از متقاضی دریافت شد</label>
+          {paid && <Input label="شناسه پرداخت / شماره رسید (اختیاری)" value={payRef} onChange={setPayRef} />}
+        </> : null}
+        <p className="doc-foot">{T.note11}</p>
+      </div>
+    </section>
+  </RequestSection>
+  </>;
+
+  const certGroups = service === "action-certificates" && <>
+    <DocGroup title="اطلاعات ادعا" tone="green">
+      <SelectInput label="آیا مدعی فوت شده است؟" required value={data.isClaimantDeceased ?? ""} onChange={v => set("isClaimantDeceased", v)} options={BALI_NO} />
+      <Input label="کد رهگیری درج ادعا" required wide hint={`${NOTE.claimCode1}\n${NOTE.claimCode2}`} value={data.claimTrackingCode || ""} onChange={v => set("claimTrackingCode", v)} />
+    </DocGroup>
+    {data.isClaimantDeceased === "true" && <DocGroup intro={ART.cert7} tone="amber">
+      <Input label="کد ملی متوفی" required hint={NOTE.heir} value={data.deceasedNationalCode || ""} onChange={v => set("deceasedNationalCode", v)} maxLength={10} />
+      <DateInput label="تاریخ فوت مدعی" required pastOnly hint={NOTE.deathDate} value={data.deathDate} onChange={v => set("deathDate", v)} />
+    </DocGroup>}
+  </>;
+
+  const surveyorGroup = service === "maps" && <DocGroup title="تخصیص کارشناس نقشه‌بردار" intro={ART.map13} tone="teal">
+    <Input label="کد ملی کارشناس نقشه برداری" required hint={NOTE.surveyor} value={data.surveyorNationalCode || ""} onChange={v => set("surveyorNationalCode", v)} maxLength={10} />
+  </DocGroup>;
+
+  const feeGroup = <DocGroup intro={T.art11} tone="gray" foot={T.note11}>
+    <div className="fee-line wide"><span>تعرفه خدمت{needsExpert ? " + هزینه بررسی اسناد نمایندگی توسط کارشناس" : ""}:</span><b>{money(fee)}</b></div>
+    {alreadyPaid ? <p className="field-note wide">هزینه این درخواست قبلاً دریافت شده است.</p> : base.requirePayment && fee > 0 ? <>
+      <label className="check-line wide"><input type="checkbox" checked={paid} onChange={e => setPaid(e.target.checked)} /> هزینه علی‌الحساب از متقاضی دریافت شد</label>
+      {paid && <Input label="شناسه پرداخت / شماره رسید (اختیاری)" value={payRef} onChange={setPayRef} />}
+    </> : null}
+  </DocGroup>;
+
+  return <ModalShell title={`${record ? "ویرایش" : "ثبت"} — ${meta.title}`} onClose={onClose} wide>
+    <form onSubmit={e => { e.preventDefault(); save(true); }}>
+      <div className="doc-stage"><h3>{T.stage1}</h3><p>{T.art6}</p></div>
+      {(error || apiErrors.length > 0) && <ErrorBox text={[error, ...apiErrors].filter(Boolean).join(" · ")} />}
+      {applicantGroup}
+      {claimGroups}
+      {certGroups}
+      {mapGroups}
+      {representationGroups}
+      {service !== "claims" && feeGroup}
+      {expertGroup}
+      {surveyorGroup}
+      <div className="form-actions request-form-actions">
+        <button type="button" className="secondary" onClick={onClose} disabled={busy}>انصراف</button>
+        <button type="button" className="secondary" disabled={busy} onClick={e => { const f = (e.currentTarget.form as HTMLFormElement); if (f.reportValidity()) save(false); }}>ذخیره پیش‌نویس</button>
+        <button className="primary" disabled={busy}>{busy ? "در حال ارسال به سازمان…" : "ثبت و ارسال به سازمان"}</button>
+        {/* <p className="field-note send-note">با «ثبت و ارسال به سازمان»، درخواست ثبت می‌شود و همان لحظه پاسخ سازمان (تأیید یا علت بازگشت) نمایش داده می‌شود. کلیک دوباره، درخواست تکراری نمی‌سازد.</p> */}
+      </div>
+    </form>
+  </ModalShell>;
+}
+
+// ================= اطلاعات پایه (سه سند الزامات) =================
+function BaseInfoWorkspace({ refreshKey, canWrite }: { refreshKey: number; canWrite: boolean }) {
+  const [cats, setCats] = useState<any[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [tick, setTick] = useState(0);
+  const [active, setActive] = useState<string>(""); const [newLabel, setNewLabel] = useState("");
+  useEffect(() => { let live = true; setLoading(true); api<any>("/api/base-info").then(d => { if (!live) return; setCats(d.categories || []); setError(""); }).catch(e => live && setError(msgOf(e))).finally(() => live && setLoading(false)); return () => { live = false; }; }, [refreshKey, tick]);
+  const cat = cats.find(c => c.key === active) || cats[0];
+  const isSana = cat?.key === "sanaStatuses";
+  const activeItems = (cat?.items || []).filter((i: any) => i.isActive);
+  const removedItems = (cat?.items || []).filter((i: any) => !i.isActive && i.isDefault);
+  const run = async (fn: () => Promise<any>) => { try { const d = await fn(); alertSuccess(faText(d?.message || "انجام شد")); setTick(x => x + 1); return true; } catch (e: any) { alertError(msgOf(e), errorFields(e)); return false; } };
+  const rename = async (item: any) => {
+    const { value } = await Swal.fire({ title: "ویرایش عنوان گزینه", input: "text", inputValue: item.label, showCancelButton: true, confirmButtonText: "ذخیره", cancelButtonText: "انصراف", customClass: { popup: "swal-rtl" }, inputValidator: v => (!v.trim() ? "عنوان نمی‌تواند خالی باشد" : undefined) });
+    if (value) run(() => api(`/api/base-info/items/${item.id}`, json("PUT", { label: value.trim() })));
+  };
+  const restore = (item: any) => run(() => api(`/api/base-info/items/${item.id}`, json("PUT", { isActive: true })));
+  const remove = async (item: any) => { if (await confirmAction(`گزینه «${item.label}» از فهرست «${cat.title}» حذف شود؟`, "بله، حذف شود")) run(() => api(`/api/base-info/items/${item.id}`, json("DELETE"))); };
+  const add = async (e: FormEvent) => { e.preventDefault(); if (!newLabel.trim() || !cat) return; if (await run(() => api("/api/base-info/items", json("POST", { category: cat.key, label: newLabel.trim() })))) setNewLabel(""); };
+  const columns: ResponsiveTableColumn<any>[] = [
+    { label: "عنوان گزینه", render: i => <b>{i.label}</b> },
+    ...(isSana ? [{ label: "معنا برای سازمان", render: (i: any) => <span className={`status ${i.registered ? "green" : "rose"}`}><i />{i.registered ? "ثبت نام کرده" : "ثبت نام نکرده"}</span> }] : []),
+    { label: "منبع", render: i => i.isDefault ? "پیش‌فرض سند" : "افزوده مدیر" },
+    { label: "عملیات", render: i => canWrite ? <div className="row-actions"><button className="icon-btn" title="ویرایش عنوان" onClick={() => rename(i)}><Pencil size={16} /></button><button className="icon-btn danger-icon" title="حذف" onClick={() => remove(i)}><Trash2 size={16} /></button></div> : "—" },
+  ];
+  return <><section className="welcome"><div><div className="eyebrow"><span /> اسناد الزامات</div><h1>اطلاعات پایه</h1><p>اطلاعات پایه: لیستی از گزینه‌ها که باید کارگزاری از سازمان به عنوان مقادیر ممکن به عنوان یک قلم اطلاعاتی دریافت نماید. گزینه‌های همه فرم‌ها از همین‌جا خوانده می‌شود؛ مقادیر پیش‌فرض طبق اسناد الزامات است.</p></div></section>
+    {error ? <ErrorBox text={error} /> : loading && !cats.length ? <Loading /> : <section className="records baseinfo">
+      <div className="baseinfo-layout">
+        <nav className="baseinfo-cats">{cats.map(c => <button key={c.key} className={c.key === cat?.key ? "selected" : ""} onClick={() => setActive(c.key)}><b>{c.title}</b><small>{new Intl.NumberFormat("fa-IR").format(c.items.filter((i: any) => i.isActive).length)} گزینه</small></button>)}</nav>
+        {cat && <div className="baseinfo-items">
+          <div className="records-head"><div><h2>{cat.title}</h2><p>{(cat.refs || []).join("، ")}</p></div></div>
+          {isSana && <p className="field-note">سازمان فقط گزینه‌هایی با معنای «ثبت نام کرده» را می‌پذیرد (گزینه جدیدی که اضافه شود به معنای «ثبت نام نکرده» است)؛ با انتخاب گزینه «ثبت نام نکرده» در فرم، درخواست با علت «متقاضی باید در سامانه ثنا ثبت نام کرده باشد.» بازگشت داده می‌شود.</p>}
+          <ResponsiveTable rows={activeItems} rowKey={(i: any) => i.id} emptyText="گزینه‌ای ثبت نشده است." columns={columns} />
+          {canWrite && <form className="baseinfo-add" onSubmit={add}>
+            <input value={newLabel} onChange={e => setNewLabel(e.target.value)} placeholder={`گزینه جدید برای «${cat.title}»`} maxLength={200} />            <button className="primary" disabled={!newLabel.trim()}><Plus size={16} /> افزودن</button>
+          </form>}
+          {canWrite && removedItems.length > 0 && <div className="baseinfo-removed"><b>حذف‌شده‌ها (پیش‌فرض سند)</b>{removedItems.map((i: any) => <span key={i.id} className="sim-chip">{i.label}<button title="بازگردانی" onClick={() => restore(i)}><RefreshCw size={13} /></button></span>)}</div>}
+          {!canWrite && <p className="muted">فقط مدیر سامانه می‌تواند گزینه‌ها را اضافه، ویرایش یا حذف کند.</p>}
+        </div>}
+      </div>
+    </section>}</>;
+}
+// ================= شبیه‌ساز سازمان ثبت =================
+function SimulatorWorkspace({ refreshKey, canWrite: canEdit }: { refreshKey: number; canWrite: boolean }) {
+  const [data, setData] = useState<any>(null); const [error, setError] = useState(""); const [tick, setTick] = useState(0); const [values, setValues] = useState<Record<string, string>>({});
+  useEffect(() => { let live = true; api<any>("/api/simulator").then(d => live && (setData(d), setError(""))).catch(e => live && setError(msgOf(e))); return () => { live = false; }; }, [refreshKey, tick]);
+  const add = async (kind: string) => { try { const d = await api<any>("/api/simulator/rules", json("POST", { kind, value: asciiDigits(values[kind] || "") })); alertSuccess(d.message); setValues(v => ({ ...v, [kind]: "" })); setTick(x => x + 1); } catch (e: any) { alertError(msgOf(e), errorFields(e)); } };
+  // یک کد ملی → همه سناریوهای کد ملی (یا سناریوهای تیک‌خورده)
+  const [bulkCode, setBulkCode] = useState(""); const [bulkKinds, setBulkKinds] = useState<string[] | null>(null); const [bulkBusy, setBulkBusy] = useState(false);
+  const ncKinds: any[] = (data?.kinds || []).filter((k: any) => (data?.nationalCodeKinds || []).includes(k.kind));
+  const chosen = bulkKinds ?? ncKinds.map(k => k.kind);
+  const toggleKind = (kind: string) => setBulkKinds(chosen.includes(kind) ? chosen.filter(k => k !== kind) : [...chosen, kind]);
+  const addBulk = async (e: FormEvent) => {
+    e.preventDefault(); setBulkBusy(true);
+    try {
+      const d = await api<any>("/api/simulator/rules/bulk", json("POST", { value: asciiDigits(bulkCode.trim()), kinds: chosen }));
+      alertSuccess(d.message); setBulkCode(""); setTick(x => x + 1);
+    } catch (err: any) { alertError(msgOf(err), errorFields(err)); } finally { setBulkBusy(false); }
+  };
+  // حذف یک مقدار از همه سناریوها → پاسخ سازمان برای آن دوباره مثبت
+  const [clearCode, setClearCode] = useState(""); const [clearBusy, setClearBusy] = useState(false);
+  const removeEverywhere = async (e: FormEvent) => {
+    e.preventDefault(); const value = asciiDigits(clearCode.trim()); if (!value) return;
+    if (!await confirmAction(`«${value}» از همه سناریوها حذف شود؟ (پاسخ سازمان برای آن مثبت می‌شود)`, "بله، حذف شود")) return;
+    setClearBusy(true);
+    try { const d = await api<any>("/api/simulator/rules/bulk-remove", json("POST", { value })); alertSuccess(d.message); setClearCode(""); setTick(x => x + 1); }
+    catch (err: any) { alertError(msgOf(err), errorFields(err)); } finally { setClearBusy(false); }
+  };
+  const remove = async (id: number, value: string) => { if (!await confirmAction(`سناریوی «${value}» حذف شود؟`, "بله، حذف شود")) return; try { const d = await api<any>(`/api/simulator/rules/${id}`, json("DELETE")); alertSuccess(d.message); setTick(x => x + 1); } catch (e: any) { alertError(msgOf(e), errorFields(e)); } };
+  return <><section className="welcome"><div><div className="eyebrow"><span /> محیط آزمایشی</div><h1>شبیه‌ساز سازمان ثبت</h1><p>استعلام‌های سازمان (ثبت احوال، شاهکار، ثنا، املاک و اسکان و…) در این محیط شبیه‌سازی می‌شوند. پاسخ پیش‌فرض همه استعلام‌ها «تأیید» است. هر کد ملی / شماره / کد پستی که اینجا اضافه کنید، پاسخ <b>منفی</b> می‌گیرد و هنگام «ثبت و ارسال به سازمان» درخواست با همان پیام سند بازگشت داده می‌شود.</p></div></section>
+    {error ? <ErrorBox text={error} /> : !data ? <Loading /> : <>
+      {data.mode !== "mock" && <ErrorBox text="درگاه سازمان در حالت واقعی است؛ شبیه‌ساز غیرفعال است." />}
+      {data.mode === "mock" && <div className="sim-warning">
+        <b>پیش‌فرض همه پاسخ‌های سازمان مثبت است؛ برای پاسخ مثبت هیچ کاری لازم نیست.</b>
+        <span>هر مقداری که در این صفحه اضافه شود، پاسخ <b>منفی</b> می‌گیرد و درخواست با آن مقدار از سازمان «بازگشت» می‌خورد. فقط برای آزمایش بازگشت درخواست مقدار اضافه کنید.</span>
+        <span>کد رهگیری نقشه در حالت آزمایشی: <code dir="ltr">MAP-&lt;کد ملی متقاضی&gt;</code> (مثلاً <code dir="ltr">MAP-0012345679</code>) یا کد رهگیری یک نقشه تکمیل‌شده در همین سامانه.</span>
       </div>}
-      <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>انصراف</button><button className="primary" disabled={busy}>{busy?"در حال ارسال…":record?"ذخیره تغییرات":"ثبت درخواست"}</button></div></form></ModalShell>;
+      {canEdit && data.mode === "mock" && <section className="sim-bulk">
+        <h3>حذف یک مقدار از همه سناریوها (بازگشت به پاسخ مثبت)</h3>
+        <p className="field-note">کد ملی، شماره تلفن همراه یا کد پستی را وارد کنید تا از همه سناریوها حذف شود.</p>
+        <form className="baseinfo-add" onSubmit={removeEverywhere}>
+          <input value={clearCode} onChange={e => setClearCode(e.target.value)} placeholder="کد ملی / شماره تلفن همراه / کد پستی" maxLength={20} inputMode="numeric" />
+          <button className="secondary" disabled={clearBusy || !clearCode.trim()}><X size={16} /> {clearBusy ? "در حال حذف…" : "حذف از همه سناریوها"}</button>
+        </form>
+      </section>}
+      {canEdit && data.mode === "mock" && ncKinds.length > 0 && <section className="sim-bulk">
+        <h3>افزودن یک کد ملی به همه سناریوها (پاسخ منفی)</h3>
+        <p className="field-note">کد ملی را یک بار وارد کنید؛ در همه سناریوهای تیک‌خورده ثبت می‌شود و سازمان برای آن پاسخ <b>منفی</b> می‌دهد.</p>
+        <form className="baseinfo-add" onSubmit={addBulk}>
+          <input value={bulkCode} onChange={e => setBulkCode(e.target.value)} placeholder="کد ملی" maxLength={10} inputMode="numeric" />
+          <button className="primary" disabled={bulkBusy || !bulkCode.trim() || chosen.length === 0}><Plus size={16} /> {bulkBusy ? "در حال افزودن…" : `افزودن به ${new Intl.NumberFormat("fa-IR").format(chosen.length)} سناریوی منفی`}</button>
+        </form>
+        <div className="sim-bulk-kinds">{ncKinds.map(k => <label key={k.kind} className="check-line"><input type="checkbox" checked={chosen.includes(k.kind)} onChange={() => toggleKind(k.kind)} /> {k.title}</label>)}</div>
+      </section>}
+      <div className="sim-steps"><div><b>۱</b><span>سناریو را انتخاب و مقدار را وارد کنید (مثلاً کد ملی متقاضی).</span></div><div><b>۲</b><span>در فرم خدمت، همان مقدار را وارد و «ثبت و ارسال به سازمان» را بزنید.</span></div><div><b>۳</b><span>درخواست ثبت می‌شود و همان لحظه «علت بازگشت» سازمان نمایش داده می‌شود.</span></div></div>
+      <div className="sim-grid">{data.kinds.map((k: any) => <article key={k.kind} className="sim-card">
+        <h3>{k.title}</h3>
+        <p className="sim-msg">پیام سازمان: «{k.effect}»</p>
+        {k.hint && <p className="field-note">{k.hint}</p>}
+        <div className="sim-values">{[...k.envValues.map((v: string) => ({ value: v, env: true })), ...k.rules].map((r: any) => <span key={`${r.env ? "e" : r.id}-${r.value}`} className="sim-chip">{r.value}{r.env ? <small>(تنظیمات سرور)</small> : canEdit && <button title="حذف" onClick={() => remove(r.id, r.value)}><X size={13} /></button>}</span>)}{k.envValues.length + k.rules.length === 0 && <span className="muted">هنوز موردی ثبت نشده — همه پاسخ‌ها مثبت است.</span>}</div>
+        {k.envValues.length + k.rules.length > 0 && <p className="sim-neg-note">مقادیر بالا پاسخ منفی می‌گیرند.</p>}
+        {canEdit && data.mode === "mock" && <form className="baseinfo-add" onSubmit={e => { e.preventDefault(); add(k.kind); }}><input value={values[k.kind] || ""} onChange={e => setValues(v => ({ ...v, [k.kind]: e.target.value }))} placeholder={k.input} maxLength={20} /><button className="primary" disabled={!values[k.kind]}><Plus size={16} /> افزودن</button></form>}
+      </article>)}</div>
+    </>}</>;
 }
 
-type Person = { id:number; personType:"natural"|"legal"; fullName:string; nationalCode:string; mobile?:string|null; birthDate?:string|null; postalCode?:string|null; address?:string|null; notes?:string|null };
-const PEOPLE_ROLES = ["admin","operator","legal_expert"];
-const canUsePeople = () => PEOPLE_ROLES.includes(getSession()?.user?.role || "");
-function usePeople(enabled:boolean){const [people,setPeople]=useState<Person[]>([]);useEffect(()=>{if(!enabled)return;let live=true;api<any>("/api/people?pageSize=200").then(d=>live&&setPeople(d.items||[])).catch(()=>{});return()=>{live=false}},[enabled]);return people;}
-function PersonSelect({label:caption,people,type,value,onPick,hint}:{label:string;people:Person[];type?:"natural"|"legal";value?:string;onPick:(p:Person)=>void;hint?:string}){
-  const [q,setQ]=useState("");const [open,setOpen]=useState(false);
-  const list=people.filter(p=>!type||p.personType===type);const selected=list.find(p=>p.nationalCode===value);
-  const needle=asciiDigits(q.trim()).toLowerCase();const filtered=needle?list.filter(p=>p.fullName.toLowerCase().includes(needle)||p.nationalCode.includes(needle)||(p.mobile||"").includes(needle)):list;
-  return <div className="form-field person-select wide"><span className="field-caption">{caption}<span className="required"> *</span></span><div className="person-combo"><input value={open?q:selected?`${selected.fullName} — ${selected.nationalCode}`:""} placeholder={list.length?"جستجو با نام، کد ملی یا تلفن…":"ابتدا شخص را در منوی «داده‌های اولیه» ثبت کنید"} onFocus={()=>{setQ("");setOpen(true)}} onBlur={()=>window.setTimeout(()=>setOpen(false),150)} onChange={e=>setQ(e.target.value)}/><ChevronDown size={16}/>{open&&<ul className="person-options">{filtered.slice(0,50).map(p=><li key={p.id} onMouseDown={()=>{onPick(p);setOpen(false)}}><b>{p.fullName}</b><small>{p.personType==="legal"?"شناسه ملی":"کد ملی"}: {p.nationalCode}{p.mobile?` · ${p.mobile}`:""}</small></li>)}{filtered.length===0&&<li className="empty">موردی یافت نشد</li>}</ul>}</div>{hint&&<small className="field-note">{hint}</small>}</div>;
+// ================= مستندات داخل سامانه =================
+function DocsWorkspace(_props: { refreshKey: number }) {
+  const [key, setKey] = useState("guide"); const [doc, setDoc] = useState<any>(null); const [error, setError] = useState("");
+  useEffect(() => { let live = true; setDoc(null); api<any>(`/api/docs/${key}`).then(d => live && (setDoc(d), setError(""))).catch(e => live && setError(msgOf(e))); return () => { live = false; }; }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <><section className="welcome"><div><div className="eyebrow"><span /> مستندات</div><h1>راهنما و مستندات سامانه</h1></div><div className="doc-tabs"><button className={key === "guide" ? "primary" : "secondary"} onClick={() => setKey("guide")}>راهنمای سامانه</button><button className={key === "api" ? "primary" : "secondary"} onClick={() => setKey("api")}>مستندات API</button></div></section>
+    <section className="records">{error ? <ErrorBox text={error} /> : !doc ? <Loading /> : <article className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm]}>{doc.content}</ReactMarkdown></article>}</section></>;
 }
 
+const BASE_INFO_ROLES = ["admin","operator","legal_expert"];
+const SIMULATOR_ROLES = ["admin","operator","legal_expert","surveyor"];
 const IRAN = { minLat:24, maxLat:40.5, minLng:43.5, maxLng:64 };
 const inIran = (lat:number,lng:number) => lat>=IRAN.minLat&&lat<=IRAN.maxLat&&lng>=IRAN.minLng&&lng<=IRAN.maxLng;
-
-function PeopleWorkspace({refreshKey,canWrite}:{refreshKey:number;canWrite:boolean}){
-  const [rows,setRows]=useState<Person[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState("");const [search,setSearch]=useState("");const [type,setType]=useState("");const [page,setPage]=useState(1);const [pagination,setPagination]=useState<any>({});const [editing,setEditing]=useState<Partial<Person>|null>(null);const [tick,setTick]=useState(0);
-  useEffect(()=>{let live=true;setLoading(true);const p=new URLSearchParams({page:String(page),pageSize:"20"});if(search.trim())p.set("search",search.trim());if(type)p.set("personType",type);api<any>(`/api/people?${p}`).then(d=>{if(!live)return;setRows(d.items||[]);setPagination(d.pagination||{});setError("")}).catch(e=>live&&setError(msgOf(e))).finally(()=>live&&setLoading(false));return()=>{live=false}},[search,type,page,refreshKey,tick]);
-  const remove=async(p:Person)=>{if(!await confirmAction(`«${p.fullName}» از داده‌های اولیه حذف شود؟`,"بله، حذف شود"))return;try{await api(`/api/people/${p.id}`,json("DELETE"));alertSuccess("شخص حذف شد");setTick(x=>x+1)}catch(e:any){setError([msgOf(e),...errorFields(e)].join(" · "))}};
-  const pages=Math.max(1,pagination.totalPages||1);
-  return <><section className="welcome"><div><div className="eyebrow"><span/> اطلاعات پایه</div><h1>داده‌های اولیه (اشخاص)</h1><p>اطلاعات اشخاص یک‌بار اینجا ثبت می‌شود و در فرم‌های عملیات فقط از فهرست کشویی انتخاب می‌شود.</p></div>{canWrite&&<button className="primary" onClick={()=>setEditing({personType:"natural"})}><Plus size={18}/> افزودن شخص</button>}</section>
-  <section className="records"><div className="records-head"><div><h2>فهرست اشخاص</h2><p>{new Intl.NumberFormat("fa-IR").format(pagination.total||0)} شخص ثبت شده</p></div><div className="record-tools"><label className="search"><Search size={16}/><input value={search} onChange={e=>{setPage(1);setSearch(e.target.value)}} placeholder="نام، کد ملی یا تلفن"/></label><select className="filter-select" value={type} onChange={e=>{setPage(1);setType(e.target.value)}}><option value="">همه اشخاص</option><option value="natural">حقیقی</option><option value="legal">حقوقی</option></select></div></div>
-  {error?<ErrorBox text={error}/>:loading?<Loading/>:<div className="table-scroll"><table><thead><tr><th>نام</th><th>نوع</th><th>کد ملی / شناسه ملی</th><th>تلفن همراه</th><th>تاریخ تولد / تأسیس</th><th>کد پستی</th><th>عملیات</th></tr></thead><tbody>{rows.map(p=><tr key={p.id}><td><b>{p.fullName}</b></td><td>{p.personType==="legal"?"حقوقی":"حقیقی"}</td><td>{p.nationalCode}</td><td>{p.mobile||"—"}</td><td>{p.birthDate?shamsi(p.birthDate):"—"}</td><td>{p.postalCode||"—"}</td><td><div className="row-actions">{canWrite&&<><button className="icon-btn" title="ویرایش" onClick={()=>setEditing(p)}><Pencil size={16}/></button><button className="icon-btn danger-icon" title="حذف" onClick={()=>remove(p)}><Trash2 size={16}/></button></>}</div></td></tr>)}{rows.length===0&&<tr><td colSpan={7} className="empty-cell">شخصی ثبت نشده است.</td></tr>}</tbody></table></div>}
-  <Pagination page={page} pages={pages} total={pagination.total||0} onChange={setPage}/></section>
-  {editing&&<PersonForm person={editing} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);setTick(x=>x+1)}}/>}</>;
-}
-function PersonForm({person,onClose,onSaved}:{person:Partial<Person>;onClose:()=>void;onSaved:()=>void}){
-  const [v,setV]=useState<Partial<Person>>(person);const [busy,setBusy]=useState(false);const [error,setError]=useState("");const set=(k:string,x:any)=>{setV(o=>({...o,[k]:x}));setError("")};const legal=v.personType==="legal";
-  const submit=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError("");try{const body={...v,nationalCode:asciiDigits(v.nationalCode||""),mobile:asciiDigits(v.mobile||""),postalCode:asciiDigits(v.postalCode||""),birthDate:v.birthDate?toGregorianDate(v.birthDate):""};const d=await api<any>(person.id?`/api/people/${person.id}`:"/api/people",json(person.id?"PUT":"POST",body));alertSuccess(d.message||"ذخیره شد");onSaved()}catch(err:any){setError([msgOf(err),...errorFields(err)].join(" · "))}finally{setBusy(false)}};
-  return <ModalShell title={person.id?"ویرایش شخص":"افزودن شخص به داده‌های اولیه"} onClose={onClose} wide><form onSubmit={submit}>{error&&<ErrorBox text={error}/>}<h3 className="section-title">مشخصات شخص</h3><div className="form-grid"><SelectInput label="نوع شخص" required value={v.personType||"natural"} onChange={x=>set("personType",x)} options={[{value:"natural",label:"حقیقی"},{value:"legal",label:"حقوقی"}]}/><Input label={legal?"نام شخص حقوقی":"نام و نام خانوادگی"} required value={v.fullName||""} onChange={x=>set("fullName",x)}/><Input label={legal?"شناسه ملی":"کد ملی"} required maxLength={legal?11:10} value={v.nationalCode||""} onChange={x=>set("nationalCode",x)}/><Input label="شماره تلفن همراه" maxLength={11} value={v.mobile||""} onChange={x=>set("mobile",x)}/><DateInput label={legal?"تاریخ تأسیس":"تاریخ تولد"} pastOnly value={v.birthDate||""} onChange={x=>set("birthDate",x)}/><Input label="کد پستی" maxLength={10} value={v.postalCode||""} onChange={x=>set("postalCode",x)}/><Input label="نشانی" wide value={v.address||""} onChange={x=>set("address",x)}/><Input label="توضیحات" wide value={v.notes||""} onChange={x=>set("notes",x)}/></div><div className="form-actions"><button type="button" className="secondary" onClick={onClose}>انصراف</button><button className="primary" disabled={busy}>{busy?"در حال ذخیره…":"ذخیره"}</button></div></form></ModalShell>;
-}
 
 const pinIcon = L.divIcon({ className:"leaflet-pin", html:`<svg width="34" height="34" viewBox="0 0 24 24" fill="#d64545" stroke="#fff" stroke-width="1.6"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.6" fill="#fff"/></svg>`, iconSize:[34,34], iconAnchor:[17,33] });
 const IRAN_BOUNDS: [[number,number],[number,number]] = [[IRAN.minLat-0.5,IRAN.minLng-0.5],[IRAN.maxLat+0.5,IRAN.maxLng+0.5]];
@@ -209,17 +670,17 @@ function CoordinateMapPicker({lat,lng,onChange}:{lat:number|string|null;lng:numb
   const pickResult=(r:any)=>{const la=Number(r.lat),lo=Number(r.lon);if(pick(la,lo)){setTarget({lat:la,lng:lo,zoom:16});setResults([])}};
   const flyManual=()=>{if(hasPoint)setTarget({lat:selectedLat!,lng:selectedLng!,zoom:15})};
   const fmt=(v:number)=>new Intl.NumberFormat("fa-IR",{maximumFractionDigits:6}).format(v);
-  return <section className="map-picker wide" aria-label="انتخاب موقعیت ملک"><div className="map-picker-heading"><div><b>موقعیت ملک</b><small>نشانی را جستجو کنید یا روی نقشه ایران کلیک کنید؛ نشانگر را هم می‌توانید بکشید و جابه‌جا کنید.</small></div>{hasPoint&&<button type="button" className="secondary compact" onClick={flyManual}><MapPin size={14}/> نمایش نقطه</button>}</div>
+  return <section className="map-picker wide" aria-label="مختصات جغرافیایی یک نقطه از ملک"><div className="map-picker-heading"><div><b>مختصات جغرافیایی یک نقطه از ملک <span className="required">*</span></b><small>نشانی را جستجو کنید یا روی نقشه ایران کلیک کنید؛ نشانگر را هم می‌توانید بکشید و جابه‌جا کنید.</small></div>{hasPoint&&<button type="button" className="secondary compact" onClick={flyManual}><MapPin size={14}/> نمایش نقطه</button>}</div>
    <div className="map-search"><Search size={16}/><input value={search} onChange={e=>{setSearch(e.target.value);setError("")}} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();findAddress()}}} placeholder="جستجوی نشانی (مثلاً: تهران، خیابان ولیعصر)"/><button type="button" className="secondary compact" disabled={searching} onClick={findAddress}>{searching?"در حال جستجو…":"جستجو"}</button>{results.length>0&&<ul className="map-results">{results.map((r,i)=><li key={i} onClick={()=>pickResult(r)}><MapPin size={14}/>{r.display_name}</li>)}</ul>}</div>{error&&<ErrorBox text={error}/>}
   <div className="leaflet-box"><MapContainer center={hasPoint?[selectedLat!,selectedLng!]:[32.4,53.7]} zoom={hasPoint?14:5} minZoom={5} maxZoom={18} maxBounds={IRAN_BOUNDS} maxBoundsViscosity={1} scrollWheelZoom style={{height:"100%",width:"100%"}}><TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/><MapResize/><MapClick onPick={pick}/><MapFly target={target}/>{hasPoint&&<Marker position={[selectedLat!,selectedLng!]} icon={pinIcon} draggable eventHandlers={{dragend:e=>{const p=(e.target as L.Marker).getLatLng();pick(p.lat,p.lng)}}}/>}</MapContainer></div>
   <div className="map-picker-footer"><span>© OpenStreetMap contributors</span><b>{hasPoint?`عرض ${fmt(selectedLat!)} · طول ${fmt(selectedLng!)}`:"هنوز نقطه‌ای انتخاب نشده است"}</b></div></section>;
 }
 
-function RecordModal({record,service,role,onClose,onEdit,onChanged,toast}:{record:RecordItem;service:typeof services[number];role:string;onClose:()=>void;onEdit:()=>void;onChanged:(r:RecordItem)=>void;toast:(s:string)=>void}) {
+function RecordModal({record,service,role,onClose,onEdit,onChanged,toast,refreshKey}:{refreshKey:number;record:RecordItem;service:typeof services[number];role:string;onClose:()=>void;onEdit:()=>void;onChanged:(r:RecordItem)=>void;toast:(s:string)=>void}) {
  const [data,setData]=useState(record);const [busy,setBusy]=useState(false);const [err,setErr]=useState("");const [otp,setOtp]=useState("");const [devOtp,setDevOtp]=useState("");const [action,setAction]=useState("");const [fields,setFields]=useState<Record<string,string>>({});const canManage=["admin","operator","applicant"].includes(role);const path=`/api/${service.key}/${record.id}`;
  const reload=useCallback(async()=>{const d=await api<any>(path);setData(d.request||d)},[path]);
-  const act=async(url:string,body?:any,method="POST")=>{setBusy(true);setErr("");try{const d=await api<any>(`${path}${url}`,json(method,body));if(d.request)setData(d.request);else await reload();if(d.devOtp)setDevOtp(d.devOtp);toast(d.message||"عملیات انجام شد");setAction("")}catch(e:any){setErr([msgOf(e),...errorFields(e)].join(" · "));try{await reload()}catch{}}finally{setBusy(false)}};
- useEffect(()=>{reload().catch(e=>setErr(msgOf(e)))},[reload]);
+   const act=async(url:string,body?:any,method="POST")=>{setBusy(true);setErr("");try{let d=await api<any>(`${path}${url}`,json(method,body));if(url==="/pay"&&Number(d.request?.dueAmount||0)===0&&["draft","returned"].includes(d.request?.status)){try{d=await api<any>(`${path}/submit`,json("POST"))}catch(sendError:any){const latest=await api<any>(path);setData(latest.request||latest);setErr([msgOf(sendError),...errorFields(sendError)].join(" · "));setAction("");return}}if(d.request)setData(d.request);else await reload();if(d.devOtp)setDevOtp(d.devOtp);toast(d.message||"عملیات انجام شد");setAction("")}catch(e:any){setErr([msgOf(e),...errorFields(e)].join(" · "));try{await reload()}catch{}}finally{setBusy(false)}};
+ useEffect(()=>{reload().catch(e=>setErr(msgOf(e)))},[reload,refreshKey]); // بعد از هر عملیات/بروزرسانی خودکار، پرونده باز هم بروز شود
  const upload=async(kind:string,file?:File,location?:{lat:number;lng:number})=>{if(!file)return;const fd=new FormData();fd.append("file",file);fd.append("kind",kind);if(location){fd.append("lat",String(location.lat));fd.append("lng",String(location.lng))}const d=await api<any>("/api/files",{method:"POST",body:fd});return d.file?.id};
  const actionForm=()=>{
   if(action==="otp")return <div className="action-card"><h3>تأیید رضایت متقاضی</h3><p className="field-note legal-note">ماده ۱۴- کارگزاری پس از دریافت رمز یکبارمصرف از متقاضی، آن را به سازمان ارسال می‌نماید. سازمان رمز دریافتی از کارگزاری را با رمز ارسالی به متقاضی تطبیق می‌دهد و در صورت مطابقت مجوز ادامه‌دادن فرایند را صادر می‌کند و اطلاعات ادعای درج شده مرتبط با کد رهگیری ارسال شده را به کارگزاری ارسال می‌کند.</p><Input label="رمز یکبارمصرف" required value={otp} onChange={setOtp}/>{devOtp&&<div className="inline-note">کد محیط توسعه: <b>{devOtp}</b></div>}<button className="primary" disabled={busy} onClick={()=>act("/consent/verify",{otp:asciiDigits(otp)})}>تأیید رمز</button><button className="text-button" onClick={()=>act("/consent/resend")}>ارسال دوباره رمز</button></div>;
@@ -235,7 +696,7 @@ function RecordModal({record,service,role,onClose,onEdit,onChanged,toast}:{recor
   if(action==="pay")return <div className="action-card"><h3>پرداخت هزینه</h3><p>مبلغ قابل پرداخت: <b>{money(data.dueAmount)}</b></p><Input label="شناسه پرداخت (اختیاری)" value={fields.reference||""} onChange={v=>setFields({...fields,reference:v})}/><button className="primary" onClick={()=>act("/pay",fields)}>پرداخت و ثبت رسید</button><small>پرداخت در محیط فعلی طبق API شبیه‌سازی می‌شود.</small></div>;
   return null;
  };
- const buttons:any[]=[];if(["draft","returned"].includes(data.status)&&canManage){if(data.dueAmount>0)buttons.push(["پرداخت","pay"]);if(data.status==="draft")buttons.push(["ارسال به مرحله بعد","submit"]);buttons.unshift(["ویرایش درخواست","edit"]);}
+ const buttons:any[]=[];if(["draft","returned"].includes(data.status)&&canManage){if(data.dueAmount>0)buttons.push(["پرداخت و ارسال به سازمان","pay"]);else if(data.status==="draft")buttons.push(["ارسال به سازمان","submit"]);buttons.unshift(["ویرایش درخواست","edit"]);}
  if(data.status==="awaiting_consent"&&canManage)buttons.push(["ثبت رضایت با رمز","otp"],["ارسال دوباره رمز","resend"]);
  if(data.status==="expert_review"&&["admin","legal_expert"].includes(role))buttons.push(["ثبت نظر کارشناس","expert"]);
  if(data.status==="surveying"&&["admin","surveyor"].includes(role))buttons.push(["ثبت موقعیت محل","checkin"],["ثبت نقشه‌برداری","survey"]);
@@ -249,12 +710,12 @@ function RecordModal({record,service,role,onClose,onEdit,onChanged,toast}:{recor
  if(!["completed","cancelled","expert_rejected"].includes(data.status)&&canManage)buttons.push(["لغو درخواست","cancel"]);
  const doSimple=async(kind:string)=>{if(kind==="edit"){onEdit();return}if(kind==="resend"){await act("/consent/resend");return}if(kind==="submit"){await act("/submit");return}if(kind==="finalize"){await act("/finalize");return}setAction(kind)};
  return <ModalShell title={`پرونده ${data.requestNumber||`#${data.id}`}`} onClose={onClose} wide><div className="record-detail"><div className="detail-status"><span className={`status ${data.status==="completed"?"green":"amber"}`}><i/>{data.statusLabel||label(data.status)}</span><span>{data.serviceLabel||service.title}</span></div>{err&&<ErrorBox text={err}/>}<div className="detail-grid">{[["شماره درخواست",data.requestNumber],["کد رهگیری",data.trackingCode],["کد ملی متقاضی",data.applicantNationalCode],["موبایل متقاضی",data.applicantMobile],["نوع درخواست",data.stage1?.claimType?label(data.stage1.claimType):service.singular],["تاریخ ثبت",dateLabel(data.createdAt)],["هزینه خدمت",money(data.feeAmount)],["هزینه کارشناس",money(data.expertFeeAmount)],["پرداخت‌شده",money(data.paidAmount)],["مانده قابل پرداخت",money(data.dueAmount)],["شماره رهگیری نقشه",data.mapTrackingCode],["شماره رهگیری ادعا",data.claimTrackingCode]].map(([k,v])=><div key={k}><small>{k}</small><b>{v||"—"}</b></div>)}</div>
- {data.validationErrors?.length>0&&<div className="error-box"><b>موارد اصلاحی اعلام‌شده توسط سازمان</b>{data.validationErrors.map((x:any,i:number)=><p key={i}>{x.field}: {x.message}</p>)}</div>}
+ {data.validationErrors?.length>0&&<div className="error-box"><b>موارد اصلاحی اعلام‌شده توسط سازمان</b>{data.validationErrors.map((x:any,i:number)=><p key={i}><b>{fieldLabel(x.field||"")}</b>{x.field?": ":""}{faText(x.message)}</p>)}</div>}
  {data.orgData?.map&&<section className="detail-section"><h3>اطلاعات نقشه مرتبط</h3><pre>{faJson(data.orgData.map)}</pre></section>}{data.orgData?.claim&&<section className="detail-section"><h3>اطلاعات ادعای مرتبط</h3><pre>{faJson(data.orgData.claim)}</pre></section>}
  {data.survey?.descriptiveInfo&&<section className="detail-section"><h3>اطلاعات توصیفی نقشه</h3><pre>{faJson(data.survey.descriptiveInfo)}</pre></section>}
  {data.files?.length>0&&<section className="detail-section"><h3>پیوست‌ها</h3><div className="file-list">{data.files.map((f:any)=><button key={f.id} className="secondary" onClick={async()=>{try{const s=getSession();const headers:Record<string,string>={};if(s?.token)headers.Authorization=`Bearer ${s.token}`;if(s?.sessionToken)headers["x-session-token"]=s.sessionToken;const res=await fetch(`${getApiBase()}/api/files/${f.id}`,{headers,credentials:"include"});if(!res.ok)throw new Error("دریافت فایل انجام نشد");const blob=await res.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=f.originalName||`file-${f.id}`;a.click();URL.revokeObjectURL(url)}catch(e:any){setErr(msgOf(e))}}}><FileText size={16}/>{f.originalName||`${label(f.kind)} #${f.id}`}</button>)}</div></section>}
  <section className="detail-section"><h3>تاریخچه پرونده</h3>{data.events?.length?<div className="timeline">{data.events.map((ev:any)=><div key={ev.id}><i/><b>{label(ev.action)}</b><span>{ev.note||""}</span><small>{dateLabel(ev.createdAt)} · {ev.actor?.fullName||"سامانه"}{ev.actor?.role?` (${roleLabels[ev.actor.role]||ev.actor.role})`:""}</small></div>)}</div>:<p className="muted">رویدادی ثبت نشده است.</p>}</section>
- <section className="detail-section"><h3>پرداخت‌ها</h3>{data.payments?.length?<div className="table-scroll"><table><thead><tr><th>نوع</th><th>مبلغ</th><th>وضعیت</th><th>شناسه</th><th>تاریخ</th></tr></thead><tbody>{data.payments.map((p:any)=><tr key={p.id}><td>{label(p.type)}</td><td>{money(p.amount)}</td><td>{label(p.status)}</td><td>{p.reference||"—"}</td><td>{dateLabel(p.createdAt)}</td></tr>)}</tbody></table></div>:<p className="muted">پرداختی ثبت نشده است.</p>}</section>
+ <section className="detail-section"><h3>پرداخت‌ها</h3>{data.payments?.length?<ResponsiveTable<any> rows={data.payments} rowKey={p=>p.id} columns={[{label:"نوع",render:p=>label(p.type)},{label:"مبلغ",render:p=>money(p.amount)},{label:"وضعیت",render:p=>label(p.status)},{label:"شناسه",render:p=>p.reference||"—"},{label:"تاریخ",render:p=>dateLabel(p.createdAt)}]}/>:<p className="muted">پرداختی ثبت نشده است.</p>}</section>
  {actionForm()}<section className="action-buttons"><h3>عملیات مجاز در این مرحله</h3>{buttons.length?buttons.map(([title,kind])=><button key={kind} className={kind==="cancel"?"danger":"secondary"} disabled={busy} onClick={()=>doSimple(kind)}>{title}</button>):<p className="muted">در این مرحله عملیاتی برای نقش شما در دسترس نیست.</p>}</section>
  <div className="form-actions"><button className="secondary" onClick={onClose}>بستن پرونده</button></div></div></ModalShell>;
 }
@@ -276,8 +737,8 @@ function JsonStage3({record,service,onSubmit}:{record:RecordItem;service:Service
       const certificateFileId=await uploadFile("action_certificate",file);
       await onSubmit({...certificate,certificateFileId});return;
     }
-    if(!claimForm.mapApproved)throw new Error("نقشه باید مورد تأیید متقاضی باشد (ماده ۱۵).");
-    if(!claimForm.property.propertyType||!claimForm.property.usage)throw new Error("نوع ملک و کاربری ملک الزامی است (ماده ۱۶).");
+    if(!claimForm.mapApproved)throw new Error("آیا نقشه مورد تأیید متقاضی است؟ (ماده ۱۵).");
+    if(!claimForm.property.propertyType||!claimForm.property.usage)throw new Error("نوع ملک و کاربری الزامی است (ماده ۱۶).");
     if(!claimForm.documents.length||claimForm.documents.some((doc:any)=>!doc.docType||!doc.file||!doc.parties.length||doc.parties.some((party:any)=>!party.personType||!party.name||!party.role)))throw new Error("نوع مستند، تصویر مستند و اطلاعات اصحاب مستند الزامی است (ماده ۱۷).");
     const body:any={mapApproved:true,property:clean(claimForm.property),documents:claimForm.documents.map((doc:any)=>({...clean({docType:doc.docType,number:doc.number}),date:doc.date?toGregorianDate(doc.date):undefined,parties:doc.parties.map((party:any)=>({...clean(party),birthOrEstablishmentDate:party.birthOrEstablishmentDate?toGregorianDate(party.birthOrEstablishmentDate):undefined}))}))};
     if(claimType==="ownership"){
@@ -291,7 +752,7 @@ function JsonStage3({record,service,onSubmit}:{record:RecordItem;service:Service
       if(ownership.othersHaveEasement&&(!ownership.easements.length||ownership.easements.some((item:any)=>!item.easementType||!item.address||!item.description)))throw new Error("اطلاعات هر حق ارتفاق (نوع، آدرس ملک صاحب حق، شرح) الزامی است (تبصره ۲ ماده ۱۸).");
       body.ownership={...clean(ownership),totalShares:hasTotal?Number(ownership.totalShares):undefined,partShares:hasPart?Number(ownership.partShares):undefined};
     }else if(claimType==="easement"){
-      const item=claimForm.easement;if(!item.easementType||!item.address||!item.description)throw new Error("نوع حق ارتفاق، آدرس ملک صاحب حق / آدرس ملک مجاور و شرح ارتفاق الزامی است (ماده ۱۹).");body.easement=item;
+      const item=claimForm.easement;if(!item.easementType||!item.address||!item.description)throw new Error("نوع حق ارتفاق، آدرس ملک مجاور و شرح ارتفاق الزامی است (ماده ۱۹).");body.easement=item;
     }else if(claimType==="usufruct"){
       const item={...claimForm.usufruct};if(!item.transferorPersonType||!item.transferorId||!item.transferorName||!item.startDate||!item.usufructType)throw new Error("اطلاعات انتقال‌دهنده حق، مبدأ زمانی ایجاد حق و نوع حق انتفاع الزامی است (ماده ۲۰).");
       if(item.usufructType==="lifetime"&&(!item.lifetime.basisNationalCode||!item.lifetime.basisBirthDate))throw new Error("کد ملی و تاریخ تولد شخص مبنای عمری الزامی است (تبصره ۱ ماده ۲۰).");
@@ -321,7 +782,7 @@ function JsonStage3({record,service,onSubmit}:{record:RecordItem;service:Service
           <div><small>تاریخ درج ادعا</small><b>{dateLabel(claim.registeredAt)}</b></div>
           <div><small>نوع ادعا</small><b>{label(claim.claimType)}</b></div>
           <div><small>کد رهگیری نقشه</small><b>{claim.mapTrackingCode||"—"}</b></div>
-          {Object.entries(claimProperty).map(([key,value])=><div key={key}><small>{({propertyType:"نوع ملک",usage:"کاربری",ownershipType:"نوع مالکیت",approximateArea:"مساحت تقریبی",postalCode:"کد پستی",address:"نشانی ملک",province:"استان",county:"شهرستان",city:"شهر / روستا",location:"موقعیت جغرافیایی",lat:"عرض جغرافیایی",lng:"طول جغرافیایی",hasBuildings:"ملک اعیانی دارد؟",annexCount:"تعداد منضمات",grantAccess:"اعطای دسترسی به دیگران",accessList:"فهرست اشخاص دارای دسترسی",surveyorNationalCode:"کد ملی نقشه‌بردار"} as Record<string,string>)[key]||key}</small><b>{displayValue(value)}</b></div>)}
+          {Object.entries(claimProperty).map(([key,value])=><div key={key}><small>{({propertyType:"نوع ملک",usage:"کاربری ملک",ownershipType:"نوع مالکیت",approximateArea:"مساحت تقریبی ملک",postalCode:"کد پستی",address:"نشانی ملک",province:"استان",county:"شهرستان",city:"شهر/روستا",location:"موقعیت جغرافیایی",lat:"عرض جغرافیایی",lng:"طول جغرافیایی",hasBuildings:"ملک اعیانی دارد؟",annexCount:"تعداد منضمات (از قبیل پارکینگ و انباری)",grantAccess:"اعطای دسترسی به دیگران",accessList:"فهرست اشخاص دارای دسترسی",surveyorNationalCode:"کد ملی کارشناس نقشه برداری"} as Record<string,string>)[key]||key}</small><b>{displayValue(value)}</b></div>)}
         </div> : <p className="certificate-empty-claim">اطلاعات ادعای مرتبط در پاسخ سازمان برای این پرونده ثبت نشده است.</p>}
         <SelectInput label="آیا اطلاعات ادعای درج شده مورد تأیید متقاضی است؟" required value={String(certificate.claimInfoConfirmed)} onChange={v=>setCertificate({...certificate,claimInfoConfirmed:v==="true"})} options={[{value:"true",label:"بلی"},{value:"false",label:"خیر"}]} hint="اطلاعات ادعای درج شده، باید مورد تأیید متقاضی باشد."/>
       </section>
@@ -352,17 +813,17 @@ function JsonStage3({record,service,onSubmit}:{record:RecordItem;service:Service
   const documentField=(doc:any,index:number)=>{
     const setDoc=(key:string,value:any)=>setClaimForm((current:any)=>({...current,documents:current.documents.map((item:any,i:number)=>i===index?{...item,[key]:value}:item)}));
     const updateParty=(partyIndex:number,key:string,value:any)=>setClaimForm((current:any)=>({...current,documents:current.documents.map((item:any,i:number)=>i===index?{...item,parties:item.parties.map((party:any,j:number)=>j===partyIndex?{...party,[key]:value}:party)}:item)}));
-    return <section className="claim-editor-group" key={index}><header><h5>مستند ادعا {new Intl.NumberFormat("fa-IR").format(index+1)}</h5>{claimForm.documents.length>1&&<button type="button" className="text-button" onClick={()=>setClaimForm((current:any)=>({...current,documents:current.documents.filter((_:any,i:number)=>i!==index)}))}>حذف مستند</button>}</header><div className="form-grid"><SelectInput label="نوع مستند" required value={doc.docType} onChange={v=>setDoc("docType",v)} options={enumSelect("documentTypes")}/><Input label="شماره سند (اختیاری)" value={doc.number} onChange={v=>setDoc("number",v)}/><DateInput label="تاریخ تنظیم سند (اختیاری)" value={doc.date} onChange={v=>setDoc("date",v)}/><FileInput label="تصویر سند" required accept=".jpg,.jpeg,.png,.webp,.pdf" onChange={v=>setDoc("file",v)}/></div><h6>اصحاب مستند</h6>{doc.parties.map((party:any,partyIndex:number)=><div className="form-grid claim-party" key={partyIndex}><SelectInput label="نوع شخص" required value={party.personType} onChange={v=>updateParty(partyIndex,"personType",v)} options={enumSelect("personTypes")}/><Input label="نام (و نام خانوادگی)" required value={party.name} onChange={v=>updateParty(partyIndex,"name",v)}/><Input label="شماره یا شناسه ملی (اختیاری)" value={party.nationalId} onChange={v=>updateParty(partyIndex,"nationalId",v)}/><DateInput label="تاریخ تولد / تأسیس (اختیاری)" value={party.birthOrEstablishmentDate} onChange={v=>updateParty(partyIndex,"birthOrEstablishmentDate",v)}/><Input label="نام پدر (اختیاری)" value={party.fatherName} onChange={v=>updateParty(partyIndex,"fatherName",v)}/><SelectInput label="نقش" required value={party.role} onChange={v=>updateParty(partyIndex,"role",v)} options={enumSelect("documentPartyRoles")}/>{doc.parties.length>1&&<button type="button" className="text-button" onClick={()=>setDoc("parties",doc.parties.filter((_:any,i:number)=>i!==partyIndex))}>حذف صاحب مستند</button>}</div>)}<button type="button" className="secondary" onClick={()=>setDoc("parties",[...doc.parties,{personType:"",name:"",nationalId:"",birthOrEstablishmentDate:"",fatherName:"",role:""}])}>افزودن صاحب مستند</button></section>;
+    return <section className="claim-editor-group" key={index}><header><h5>مستند ادعا {new Intl.NumberFormat("fa-IR").format(index+1)}</h5>{claimForm.documents.length>1&&<button type="button" className="text-button" onClick={()=>setClaimForm((current:any)=>({...current,documents:current.documents.filter((_:any,i:number)=>i!==index)}))}>حذف مستند</button>}</header><div className="form-grid"><SelectInput label="نوع مستند" required value={doc.docType} onChange={v=>setDoc("docType",v)} options={enumSelect("documentTypes")}/><Input label="شماره سند" value={doc.number} onChange={v=>setDoc("number",v)}/><DateInput label="تاریخ تنظیم سند" value={doc.date} onChange={v=>setDoc("date",v)}/><FileInput label="تصویر سند" required accept=".jpg,.jpeg,.png,.webp,.pdf" onChange={v=>setDoc("file",v)}/></div><h6>اصحاب مستند</h6>{doc.parties.map((party:any,partyIndex:number)=><div className="form-grid claim-party" key={partyIndex}><SelectInput label="نوع شخص" required value={party.personType} onChange={v=>updateParty(partyIndex,"personType",v)} options={enumSelect("personTypes")}/><Input label="نام (و نام خانوادگی)" required value={party.name} onChange={v=>updateParty(partyIndex,"name",v)}/><Input label="شماره یا شناسه ملی" value={party.nationalId} onChange={v=>updateParty(partyIndex,"nationalId",v)}/><DateInput label="تاریخ تولد / تأسیس" value={party.birthOrEstablishmentDate} onChange={v=>updateParty(partyIndex,"birthOrEstablishmentDate",v)}/><Input label="نام پدر" value={party.fatherName} onChange={v=>updateParty(partyIndex,"fatherName",v)}/><SelectInput label="نقش" required value={party.role} onChange={v=>updateParty(partyIndex,"role",v)} options={enumSelect("documentPartyRoles")}/>{doc.parties.length>1&&<button type="button" className="text-button" onClick={()=>setDoc("parties",doc.parties.filter((_:any,i:number)=>i!==partyIndex))}>حذف صاحب مستند</button>}</div>)}<button type="button" className="secondary" onClick={()=>setDoc("parties",[...doc.parties,{personType:"",name:"",nationalId:"",birthOrEstablishmentDate:"",fatherName:"",role:""}])}>افزودن صاحب مستند</button></section>;
   };
   const ownership=claimForm.ownership;const usufruct=claimForm.usufruct;const benefits=claimForm.benefitsOwnership;
   return <div className="action-card claim-stage3-form"><header className="certificate-form-heading"><h3>تکمیل مرحله سه ادعا</h3><p>مواد ۱۵ تا ۲۱ سند الزامات درج ادعا</p></header>
-    <section className="certificate-group"><div className="certificate-group-heading"><span className="certificate-step">۱۵</span><div><h4>تأیید نقشه</h4><p>متقاضی نقشه و اطلاعات توصیفی را تأیید می‌کند.</p></div></div><div className="certificate-claim-summary">{record.orgData?.map?.trackingCode&&<div><small>کد رهگیری نقشه</small><b>{record.orgData.map.trackingCode}</b></div>}{record.orgData?.map?.property&&Object.entries(record.orgData.map.property).map(([key,value])=><div key={key}><small>{({province:"استان",county:"شهرستان",city:"شهر / روستا",address:"نشانی ملک",propertyType:"نوع ملک",usage:"کاربری",approximateArea:"مساحت تقریبی",ownershipType:"نوع مالکیت",postalCode:"کد پستی",location:"موقعیت جغرافیایی",hasBuildings:"ملک اعیانی دارد؟",annexCount:"تعداد منضمات",grantAccess:"اعطای دسترسی به دیگران",accessList:"فهرست اشخاص دارای دسترسی",surveyorNationalCode:"کد ملی نقشه‌بردار"} as Record<string,string>)[key]||key}</small><b>{displayValue(value)}</b></div>)}</div><label className="certificate-confirmation"><input type="checkbox" required checked={claimForm.mapApproved} onChange={e=>setClaim("mapApproved",e.target.checked)}/><span>نقشه باید مورد تأیید متقاضی باشد <small>(ماده ۱۵)</small></span></label></section>
-    <section className="certificate-group"><div className="certificate-group-heading"><span className="certificate-step">۱۶</span><div><h4>اطلاعات ملک</h4><p>ماده ۱۶</p></div></div><div className="form-grid"><SelectInput label="نوع ملک" required value={claimForm.property.propertyType} onChange={v=>setClaim("property.propertyType",v)} options={enumSelect("propertyTypes")}/><SelectInput label="کاربری ملک" required value={claimForm.property.usage} onChange={v=>setClaim("property.usage",v)} options={enumSelect("propertyUsages")}/><Input label="پلاک ثبتی اصلی (اختیاری)" value={claimForm.property.mainPlate} onChange={v=>setClaim("property.mainPlate",v)}/><Input label="پلاک ثبتی فرعی (اختیاری)" value={claimForm.property.subPlate} onChange={v=>setClaim("property.subPlate",v)}/></div></section>
+    <section className="certificate-group"><div className="certificate-group-heading"><span className="certificate-step">۱۵</span><div><h4>تأیید نقشه</h4><p>متقاضی نقشه و اطلاعات توصیفی را تأیید می‌کند.</p></div></div><div className="certificate-claim-summary">{record.orgData?.map?.trackingCode&&<div><small>کد رهگیری نقشه</small><b>{record.orgData.map.trackingCode}</b></div>}{record.orgData?.map?.property&&Object.entries(record.orgData.map.property).map(([key,value])=><div key={key}><small>{({province:"استان",county:"شهرستان",city:"شهر/روستا",address:"نشانی ملک",propertyType:"نوع ملک",usage:"کاربری ملک",approximateArea:"مساحت تقریبی ملک",ownershipType:"نوع مالکیت",postalCode:"کد پستی",location:"موقعیت جغرافیایی",hasBuildings:"ملک اعیانی دارد؟",annexCount:"تعداد منضمات (از قبیل پارکینگ و انباری)",grantAccess:"اعطای دسترسی به دیگران",accessList:"فهرست اشخاص دارای دسترسی",surveyorNationalCode:"کد ملی کارشناس نقشه برداری"} as Record<string,string>)[key]||key}</small><b>{displayValue(value)}</b></div>)}</div><label className="certificate-confirmation"><input type="checkbox" required checked={claimForm.mapApproved} onChange={e=>setClaim("mapApproved",e.target.checked)}/><span>آیا نقشه مورد تأیید متقاضی است؟ <small>(ماده ۱۵)</small></span></label></section>
+    <section className="certificate-group"><div className="certificate-group-heading"><span className="certificate-step">۱۶</span><div><h4>اطلاعات ملک</h4><p>ماده ۱۶</p></div></div><div className="form-grid"><SelectInput label="نوع ملک" required value={claimForm.property.propertyType} onChange={v=>setClaim("property.propertyType",v)} options={enumSelect("propertyTypes")}/><SelectInput label="کاربری" required value={claimForm.property.usage} onChange={v=>setClaim("property.usage",v)} options={enumSelect("propertyUsages")}/><Input label="پلاک ثبتی اصلی" value={claimForm.property.mainPlate} onChange={v=>setClaim("property.mainPlate",v)}/><Input label="پلاک ثبتی فرعی" value={claimForm.property.subPlate} onChange={v=>setClaim("property.subPlate",v)}/></div></section>
     <section className="certificate-group"><div className="certificate-group-heading"><span className="certificate-step">۱۷</span><div><h4>مستندات ادعا</h4><p>حداقل یک مستند ادعا الزامی است (ماده ۱۷).</p></div></div>{claimForm.documents.map(documentField)}<button type="button" className="secondary" onClick={()=>setClaimForm((current:any)=>({...current,documents:[...current.documents,{docType:"",number:"",date:"",parties:[{personType:"",name:"",nationalId:"",birthOrEstablishmentDate:"",fatherName:"",role:""}],file:null}]}))}>افزودن مستند ادعا</button></section>
-    {claimType==="ownership"&&<section className="certificate-group"><div className="certificate-group-heading"><span className="certificate-step">۱۸</span><div><h4>مالکیت عین</h4><p>ماده ۱۸</p></div></div><div className="form-grid"><SelectInput label="نوع مالکیت مورد ادعا" required value={ownership.ownershipType} onChange={v=>setClaim("ownership.ownershipType",v)} options={enumSelect("ownershipTypes")}/><SelectInput label="آیا املاک دیگر حق ارتفاقی روی این ملک دارند؟" required value={String(ownership.othersHaveEasement)} onChange={v=>setClaim("ownership.othersHaveEasement",v==="true")} options={[{value:"true",label:"بله"},{value:"false",label:"خیر"}]}/><Input label="تعداد سهم کل" type="number" value={ownership.totalShares} onChange={v=>setClaim("ownership.totalShares",v)}/><Input label="تعداد سهم جزء" type="number" value={ownership.partShares} onChange={v=>setClaim("ownership.partShares",v)}/><Input label="متن سهم (تبصره ۱)" value={ownership.shareText} onChange={v=>setClaim("ownership.shareText",v)}/></div>{ownership.othersHaveEasement&&<><h5>حق ارتفاق (تبصره ۲ ماده ۱۸)</h5>{ownership.easements.map((item:any,index:number)=><div className="form-grid claim-party" key={index}><SelectInput label="نوع حق ارتفاق" required value={item.easementType} onChange={v=>setClaim(`ownership.easements.${index}.easementType`,v)} options={enumSelect("easementTypes")}/><Input label="آدرس ملک صاحب حق" required value={item.address} onChange={v=>setClaim(`ownership.easements.${index}.address`,v)}/><Input label="شرح ارتفاق" required value={item.description} onChange={v=>setClaim(`ownership.easements.${index}.description`,v)}/><button type="button" className="text-button" onClick={()=>setClaim("ownership.easements",ownership.easements.filter((_:any,i:number)=>i!==index))}>حذف حق ارتفاق</button></div>)}<button type="button" className="secondary" onClick={()=>setClaim("ownership.easements",[...ownership.easements,{easementType:"",address:"",description:""}])}>افزودن حق ارتفاق</button></>}</section>}
-    {claimType==="easement"&&<section className="certificate-group"><div className="certificate-group-heading"><span className="certificate-step">۱۹</span><div><h4>حق ارتفاق</h4><p>ماده ۱۹</p></div></div><div className="form-grid"><SelectInput label="نوع حق ارتفاق" required value={claimForm.easement.easementType} onChange={v=>setClaim("easement.easementType",v)} options={enumSelect("easementTypes")}/><Input label="آدرس ملک صاحب حق / آدرس ملک مجاور" required value={claimForm.easement.address} onChange={v=>setClaim("easement.address",v)}/><Input label="شرح ارتفاق" required value={claimForm.easement.description} onChange={v=>setClaim("easement.description",v)} wide/></div></section>}
-    {claimType==="usufruct"&&<section className="certificate-group"><div className="certificate-group-heading"><span className="certificate-step">۲۰</span><div><h4>حق انتفاع</h4><p>ماده ۲۰</p></div></div><div className="form-grid"><SelectInput label="نوع شخص انتقال‌دهنده حق" required value={usufruct.transferorPersonType} onChange={v=>setClaim("usufruct.transferorPersonType",v)} options={enumSelect("personTypes")}/><Input label="کد یا شناسه ملی انتقال‌دهنده حق" required value={usufruct.transferorId} onChange={v=>setClaim("usufruct.transferorId",v)}/><Input label="نام انتقال‌دهنده حق" required value={usufruct.transferorName} onChange={v=>setClaim("usufruct.transferorName",v)}/><DateInput label="مبدأ زمانی ایجاد حق" required value={usufruct.startDate} onChange={v=>setClaim("usufruct.startDate",v)}/><SelectInput label="نوع حق انتفاع" required value={usufruct.usufructType} onChange={v=>setClaim("usufruct.usufructType",v)} options={enumSelect("usufructTypes")}/>{usufruct.usufructType==="lifetime"&&<><Input label="کد ملی شخص مبنای عمری" required value={usufruct.lifetime.basisNationalCode} onChange={v=>setClaim("usufruct.lifetime.basisNationalCode",v)}/><DateInput label="تاریخ تولد شخص مبنای عمری" required value={usufruct.lifetime.basisBirthDate} onChange={v=>setClaim("usufruct.lifetime.basisBirthDate",v)}/></>}{usufruct.usufructType==="raqabi"&&<><DateInput label="مبدأ زمانی حق انتفاع رقبی" required value={usufruct.raqabi.startDate} onChange={v=>setClaim("usufruct.raqabi.startDate",v)}/><DateInput label="انقضای زمانی حق انتفاع رقبی" required value={usufruct.raqabi.endDate} onChange={v=>setClaim("usufruct.raqabi.endDate",v)}/></>}</div></section>}
-    {claimType==="benefits_ownership"&&<section className="certificate-group"><div className="certificate-group-heading"><span className="certificate-step">۲۱</span><div><h4>مالکیت منافع</h4><p>ماده ۲۱</p></div></div><div className="form-grid"><SelectInput label="نوع مالکیت منافع مورد ادعا" required value={benefits.ownershipType} onChange={v=>setClaim("benefitsOwnership.ownershipType",v)} options={enumSelect("ownershipTypes")}/><SelectInput label="نوع شخص انتقال‌دهنده مالکیت منافع" required value={benefits.transferorPersonType} onChange={v=>setClaim("benefitsOwnership.transferorPersonType",v)} options={enumSelect("personTypes")}/><Input label="کد یا شناسه ملی انتقال‌دهنده مالکیت منافع" required value={benefits.transferorId} onChange={v=>setClaim("benefitsOwnership.transferorId",v)}/><Input label="نام انتقال‌دهنده مالکیت منافع" required value={benefits.transferorName} onChange={v=>setClaim("benefitsOwnership.transferorName",v)}/><DateInput label="مبدأ زمانی ایجاد مالکیت منافع" required value={benefits.startDate} onChange={v=>setClaim("benefitsOwnership.startDate",v)}/><DateInput label="انقضای زمانی مالکیت منافع" required value={benefits.endDate} onChange={v=>setClaim("benefitsOwnership.endDate",v)}/></div></section>}
+    {claimType==="ownership"&&<section className="certificate-group"><div className="certificate-group-heading"><span className="certificate-step">۱۸</span><div><h4>مالکیت عین</h4><p>ماده ۱۸</p></div></div><div className="form-grid"><SelectInput label="نوع مالکیت مورد ادعا" required value={ownership.ownershipType} onChange={v=>setClaim("ownership.ownershipType",v)} options={enumSelect("ownershipTypes")}/><SelectInput label="آیا املاک دیگر حق ارتفاقی روی این ملک دارند؟" required value={String(ownership.othersHaveEasement)} onChange={v=>setClaim("ownership.othersHaveEasement",v==="true")} options={[{value:"true",label:"بله"},{value:"false",label:"خیر"}]}/><Input label="تعداد سهم کل" type="number" value={ownership.totalShares} onChange={v=>setClaim("ownership.totalShares",v)}/><Input label="تعداد سهم جزء" type="number" value={ownership.partShares} onChange={v=>setClaim("ownership.partShares",v)}/><Input label="متن سهم" value={ownership.shareText} onChange={v=>setClaim("ownership.shareText",v)}/></div>{ownership.othersHaveEasement&&<><h5>حق ارتفاق (تبصره ۲ ماده ۱۸)</h5>{ownership.easements.map((item:any,index:number)=><div className="form-grid claim-party" key={index}><SelectInput label="نوع حق ارتفاق" required value={item.easementType} onChange={v=>setClaim(`ownership.easements.${index}.easementType`,v)} options={enumSelect("easementTypes")}/><Input label="آدرس ملک صاحب حق" required value={item.address} onChange={v=>setClaim(`ownership.easements.${index}.address`,v)}/><Input label="شرح ارتفاق" required value={item.description} onChange={v=>setClaim(`ownership.easements.${index}.description`,v)}/><button type="button" className="text-button" onClick={()=>setClaim("ownership.easements",ownership.easements.filter((_:any,i:number)=>i!==index))}>حذف حق ارتفاق</button></div>)}<button type="button" className="secondary" onClick={()=>setClaim("ownership.easements",[...ownership.easements,{easementType:"",address:"",description:""}])}>افزودن حق ارتفاق</button></>}</section>}
+    {claimType==="easement"&&<section className="certificate-group"><div className="certificate-group-heading"><span className="certificate-step">۱۹</span><div><h4>حق ارتفاق</h4><p>ماده ۱۹</p></div></div><div className="form-grid"><SelectInput label="نوع حق ارتفاق" required value={claimForm.easement.easementType} onChange={v=>setClaim("easement.easementType",v)} options={enumSelect("easementTypes")}/><Input label="آدرس ملک مجاور" required value={claimForm.easement.address} onChange={v=>setClaim("easement.address",v)}/><Input label="شرح ارتفاق" required value={claimForm.easement.description} onChange={v=>setClaim("easement.description",v)} wide/></div></section>}
+    {claimType==="usufruct"&&<section className="certificate-group"><div className="certificate-group-heading"><span className="certificate-step">۲۰</span><div><h4>حق انتفاع</h4><p>ماده ۲۰</p></div></div><div className="form-grid"><SelectInput label="نوع شخص انتقال دهنده حق" required value={usufruct.transferorPersonType} onChange={v=>setClaim("usufruct.transferorPersonType",v)} options={enumSelect("personTypes")}/><Input label="کد یا شناسه ملی انتقال دهنده حق" required value={usufruct.transferorId} onChange={v=>setClaim("usufruct.transferorId",v)}/><Input label="نام (و نام خانوادگی) انتقال دهنده حق" required value={usufruct.transferorName} onChange={v=>setClaim("usufruct.transferorName",v)}/><DateInput label="مبدأ زمانی ایجاد حق" required value={usufruct.startDate} onChange={v=>setClaim("usufruct.startDate",v)}/><SelectInput label="نوع حق انتفاع" required value={usufruct.usufructType} onChange={v=>setClaim("usufruct.usufructType",v)} options={enumSelect("usufructTypes")}/>{usufruct.usufructType==="lifetime"&&<><Input label="کد ملی شخص مبنای عمری" required value={usufruct.lifetime.basisNationalCode} onChange={v=>setClaim("usufruct.lifetime.basisNationalCode",v)}/><DateInput label="تاریخ تولد شخص مبنای عمری" required value={usufruct.lifetime.basisBirthDate} onChange={v=>setClaim("usufruct.lifetime.basisBirthDate",v)}/></>}{usufruct.usufructType==="raqabi"&&<><DateInput label="مبدأ زمانی حق انتفاع" required value={usufruct.raqabi.startDate} onChange={v=>setClaim("usufruct.raqabi.startDate",v)}/><DateInput label="انقضای زمانی حق انتفاع" required value={usufruct.raqabi.endDate} onChange={v=>setClaim("usufruct.raqabi.endDate",v)}/></>}</div></section>}
+    {claimType==="benefits_ownership"&&<section className="certificate-group"><div className="certificate-group-heading"><span className="certificate-step">۲۱</span><div><h4>مالکیت منافع</h4><p>ماده ۲۱</p></div></div><div className="form-grid"><SelectInput label="نوع مالکیت منافع مورد ادعا" required value={benefits.ownershipType} onChange={v=>setClaim("benefitsOwnership.ownershipType",v)} options={enumSelect("ownershipTypes")}/><SelectInput label="نوع شخص انتقال دهنده مالکیت منافع" required value={benefits.transferorPersonType} onChange={v=>setClaim("benefitsOwnership.transferorPersonType",v)} options={enumSelect("personTypes")}/><Input label="کد یا شناسه ملی انتقال دهنده مالکیت منافع" required value={benefits.transferorId} onChange={v=>setClaim("benefitsOwnership.transferorId",v)}/><Input label="نام (و نام خانوادگی) انتقال دهنده مالکیت منافع" required value={benefits.transferorName} onChange={v=>setClaim("benefitsOwnership.transferorName",v)}/><DateInput label="مبدأ زمانی ایجاد مالکیت منافع" required value={benefits.startDate} onChange={v=>setClaim("benefitsOwnership.startDate",v)}/><DateInput label="انقضای زمانی مالکیت منافع" required value={benefits.endDate} onChange={v=>setClaim("benefitsOwnership.endDate",v)}/></div></section>}
     {error&&<ErrorBox text={error}/>}<button className="primary" disabled={busy} onClick={submit}>{busy?"در حال ارسال…":"ارسال مرحله سه"}</button>
   </div>;
 }
@@ -385,11 +846,14 @@ function UsersWorkspace({refreshKey,toast}:{refreshKey:number;toast:(s:string)=>
   const [rows,setRows]=useState<User[]>([]); const [roles,setRoles]=useState<any[]>([]); const [search,setSearch]=useState(""); const [page,setPage]=useState(1); const [pagination,setPagination]=useState<any>({}); const [modal,setModal]=useState<User|null|false>(false); const [resetUser,setResetUser]=useState<User|null>(null); const [error,setError]=useState("");
   const load=useCallback(()=>Promise.all([api<any>(`/api/admin/users?search=${encodeURIComponent(search)}&page=${page}&pageSize=20`),api<any>("/api/admin/roles")]).then(([u,r])=>{setRows(u.items||[]);setPagination(u.pagination||{});setRoles(r.roles||[]);setError("")}).catch(e=>setError(msgOf(e))),[search,page]);
   useEffect(()=>{load()},[refreshKey,load]);
-  const save=async(d:any)=>{setError("");if(modal)await api(`/api/admin/users/${modal.id}`,json("PATCH",d));else await api("/api/admin/users",json("POST",d));setModal(false);toast("اطلاعات کاربر ذخیره شد");load()};
-  const saveReset=async(password:string)=>{await api(`/api/admin/users/${resetUser!.id}/reset-password`,json("POST",{password}));setResetUser(null);toast("رمز عبور کاربر بازنشانی شد");load()};
-  const action=async(u:User,type:string)=>{try{if(type==="delete"){if(!await confirmAction(`کاربر ${u.fullName||u.firstName} حذف شود؟`,"بله، حذف شود"))return;await api(`/api/admin/users/${u.id}`,json("DELETE"))}else if(type==="status"){const active=u.accountStatus!=="active";if(!await confirmAction(active?"حساب کاربر فعال شود؟":"حساب کاربر غیرفعال شود؟"))return;await api(`/api/admin/users/${u.id}/status`,json("PATCH",{accountStatus:active?"active":"suspended",reason:active?"فعال‌سازی توسط مدیر":"غیرفعال‌سازی توسط مدیر"}))}else{setError("");setResetUser(u);return}toast("عملیات کاربر انجام شد");load()}catch(e:any){setError([msgOf(e),...errorFields(e)].join(" · "))}};
+  const nameOf=(u:any)=>u?.fullName||`${u?.firstName||""} ${u?.lastName||""}`.trim()||"کاربر";
+  // خطای فرم‌ها داخل همان فرم باز نمایش داده می‌شود (فرم بسته نمی‌شود و داده‌ها حفظ می‌شود)
+  const fail=(e:any,title:string)=>{if(e&&typeof e==="object"&&e.message)e.message=`${title}: ${e.message}`;throw e};
+  const save=async(d:any)=>{setError("");try{if(modal){const r=await api<any>(`/api/admin/users/${modal.id}`,json("PATCH",d));toast(r?.message||`اطلاعات «${nameOf(modal)}» با موفقیت ویرایش شد`)}else{const r=await api<any>("/api/admin/users",json("POST",d));toast(r?.message||`کاربر «${nameOf(d)}» با موفقیت ایجاد شد`)}setModal(false);load()}catch(e:any){fail(e,modal?"ویرایش کاربر انجام نشد":"ایجاد کاربر انجام نشد")}};
+  const saveReset=async(password:string)=>{try{const r=await api<any>(`/api/admin/users/${resetUser!.id}/reset-password`,json("POST",{password}));toast(r?.message||`رمز عبور «${nameOf(resetUser)}» بازنشانی شد؛ کاربر در ورود بعدی باید رمز را تغییر دهد`);setResetUser(null);load()}catch(e:any){fail(e,"بازنشانی رمز انجام نشد")}};
+  const action=async(u:User,type:string)=>{try{if(type==="delete"){if(!await confirmAction(`کاربر ${u.fullName||u.firstName} حذف شود؟`,"بله، حذف شود"))return;const r=await api<any>(`/api/admin/users/${u.id}`,json("DELETE"));toast(r?.message||`کاربر «${nameOf(u)}» حذف شد`)}else if(type==="status"){const active=u.accountStatus!=="active";if(!await confirmAction(active?`حساب «${nameOf(u)}» فعال شود؟`:`حساب «${nameOf(u)}» غیرفعال شود؟`))return;const r=await api<any>(`/api/admin/users/${u.id}/status`,json("PATCH",{accountStatus:active?"active":"suspended",reason:active?"فعال‌سازی توسط مدیر":"غیرفعال‌سازی توسط مدیر"}));toast(r?.message||(active?`حساب «${nameOf(u)}» فعال شد`:`حساب «${nameOf(u)}» غیرفعال شد`))}else{setError("");setResetUser(u);return}load()}catch(e:any){setError([msgOf(e),...errorFields(e)].join(" · "));alertError(type==="delete"?"حذف کاربر انجام نشد":"تغییر وضعیت کاربر انجام نشد",[msgOf(e),...errorFields(e)])}};
   const totalPages=Math.max(1,pagination.totalPages||Math.ceil((pagination.total||0)/(pagination.pageSize||20)));
-  return <><section className="welcome"><div><div className="eyebrow"><span/> مدیریت دسترسی</div><h1>مدیریت کاربران</h1><p>ساخت حساب، ویرایش اطلاعات، فعال‌سازی، بازنشانی رمز و حذف نرم کاربر.</p></div><button className="primary" onClick={()=>setModal(null)}><Plus size={17}/> ایجاد کاربر</button></section><section className="records"><div className="records-head"><div><h2>کاربران سامانه</h2><p>{new Intl.NumberFormat("fa-IR").format(pagination.total||0)} کاربر</p></div><label className="search"><Search size={16}/><input value={search} onChange={e=>{setPage(1);setSearch(e.target.value)}} placeholder="نام، کد ملی، موبایل یا ایمیل"/></label></div>{error&&<ErrorBox text={error}/>}<div className="table-scroll"><table><thead><tr><th>کاربر</th><th>کد ملی</th><th>موبایل</th><th>ایمیل</th><th>نقش</th><th>وضعیت</th><th>مدیریت</th></tr></thead><tbody>{rows.map(u=><tr key={u.id}><td><b>{u.fullName||`${u.firstName} ${u.lastName}`}</b></td><td>{u.nationalCode}</td><td>{u.phone}</td><td>{u.email||"—"}</td><td>{roleLabels[u.role]||u.role}</td><td><span className={`status ${u.accountStatus==="active"?"green":"rose"}`}><i/>{label(u.accountStatus)}</span></td><td><div className="row-actions"><button className="icon-btn" title="ویرایش" onClick={()=>setModal(u)}><Pencil size={16}/></button><button className="icon-btn" title="تغییر وضعیت" onClick={()=>action(u,"status")}><RefreshCw size={16}/></button><button className="icon-btn" title="بازنشانی رمز" onClick={()=>action(u,"password")}><KeyRound size={16}/></button><button className="icon-btn danger-icon" title="حذف" onClick={()=>action(u,"delete")}><Trash2 size={16}/></button></div></td></tr>)}</tbody></table></div><Pagination page={page} pages={totalPages} total={pagination.total||0} onChange={setPage}/></section>{modal!==false&&<UserForm user={modal||undefined} roles={roles} onClose={()=>setModal(false)} onSave={save}/>}{resetUser&&<PasswordResetForm user={resetUser} onClose={()=>setResetUser(null)} onSave={saveReset}/>}</>;
+   return <><section className="welcome"><div><div className="eyebrow"><span/> مدیریت دسترسی</div><h1>مدیریت کاربران</h1><p>ساخت حساب، ویرایش اطلاعات، فعال‌سازی، بازنشانی رمز و حذف نرم کاربر.</p></div><button className="primary" onClick={()=>setModal(null)}><Plus size={17}/> ایجاد کاربر</button></section><section className="records"><div className="records-head"><div><h2>کاربران سامانه</h2><p>{new Intl.NumberFormat("fa-IR").format(pagination.total||0)} کاربر</p></div><label className="search"><Search size={16}/><input value={search} onChange={e=>{setPage(1);setSearch(e.target.value)}} placeholder="نام، کد ملی، موبایل یا ایمیل"/></label></div>{error&&<ErrorBox text={error}/>}<ResponsiveTable rows={rows} rowKey={u=>u.id} columns={[{label:"کاربر",render:u=><b>{u.fullName||`${u.firstName} ${u.lastName}`}</b>},{label:"کد ملی",render:u=>u.nationalCode},{label:"موبایل",render:u=>u.phone},{label:"ایمیل",render:u=>u.email||"—"},{label:"نقش",render:u=>roleLabels[u.role]||u.role},{label:"وضعیت",render:u=><span className={`status ${u.accountStatus==="active"?"green":"rose"}`}><i/>{label(u.accountStatus)}</span>},{label:"مدیریت",render:u=><div className="row-actions"><button className="icon-btn" title="ویرایش" onClick={()=>setModal(u)}><Pencil size={16}/></button><button className="icon-btn" title="تغییر وضعیت" onClick={()=>action(u,"status")}><RefreshCw size={16}/></button><button className="icon-btn" title="بازنشانی رمز" onClick={()=>action(u,"password")}><KeyRound size={16}/></button><button className="icon-btn danger-icon" title="حذف" onClick={()=>action(u,"delete")}><Trash2 size={16}/></button></div>}]} /><Pagination page={page} pages={totalPages} total={pagination.total||0} onChange={setPage}/></section>{modal!==false&&<UserForm user={modal||undefined} roles={roles} onClose={()=>setModal(false)} onSave={save}/>}{resetUser&&<PasswordResetForm user={resetUser} onClose={()=>setResetUser(null)} onSave={saveReset}/>}</>;
 }
 function UserForm({user,roles,onClose,onSave}:{user?:User;roles:any[];onClose:()=>void;onSave:(d:any)=>Promise<void>}){const [v,setV]=useState<any>(user||{});const [error,setError]=useState("");const [busy,setBusy]=useState(false);const set=(k:string,x:any)=>{setV((o:any)=>({...o,[k]:x}));setError("")};const submit=async(e:FormEvent)=>{e.preventDefault();setError("");setBusy(true);try{const body=clean({...v,birthDate:toGregorianDate(v.birthDate)});delete body.id;delete body.fullName;delete body.accountStatus;await onSave(body)}catch(err:any){setError([msgOf(err),...errorFields(err)].join(" · "))}finally{setBusy(false)}};return <ModalShell title={user?"ویرایش حساب کاربری":"ایجاد حساب کاربری"} onClose={onClose}><form onSubmit={submit}>{error&&<ErrorBox text={error}/>}<div className="form-grid"><Input label="نام" required value={v.firstName||""} onChange={x=>set("firstName",x)}/><Input label="نام خانوادگی" required value={v.lastName||""} onChange={x=>set("lastName",x)}/><Input label="کد ملی" required value={v.nationalCode||""} onChange={x=>set("nationalCode",x)} maxLength={10}/><Input label="شماره همراه" required value={v.phone||""} onChange={x=>set("phone",x)} maxLength={11}/><Input label="ایمیل" type="email" value={v.email||""} onChange={x=>set("email",x)}/><DateInput label="تاریخ تولد" value={v.birthDate} onChange={x=>set("birthDate",x)}/><SelectInput label="نقش کاربر" required value={v.role||""} onChange={x=>set("role",x)} options={roles.map(r=>({value:r.value,label:r.label}))}/>{!user&&<Input label="رمز موقت (اختیاری، حداقل ۸ نویسه)" type="password" value={v.password||""} onChange={x=>set("password",x)}/>}</div><div className="form-actions"><button type="button" className="secondary" onClick={onClose} disabled={busy}>انصراف</button><button className="primary" disabled={busy}>{busy?"در حال ذخیره…":"ذخیره کاربر"}</button></div></form></ModalShell>}
 function PasswordResetForm({user,onClose,onSave}:{user:User;onClose:()=>void;onSave:(password:string)=>Promise<void>}){const [password,setPassword]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(false);const submit=async(e:FormEvent)=>{e.preventDefault();setError("");if(password.length<8){setError("رمز باید حداقل ۸ کاراکتر باشد.");return}setBusy(true);try{await onSave(password)}catch(err:any){setError([msgOf(err),...errorFields(err)].join(" · "))}finally{setBusy(false)}};return <ModalShell title={`بازنشانی رمز عبور ${user.fullName||user.firstName}`} onClose={onClose}><form onSubmit={submit}>{error&&<ErrorBox text={error}/>}<Input label="رمز موقت جدید (حداقل ۸ کاراکتر)" type="password" required value={password} onChange={value=>{setPassword(value);setError("")}}/><div className="form-actions"><button type="button" className="secondary" onClick={onClose} disabled={busy}>انصراف</button><button className="primary" disabled={busy}>{busy?"در حال ذخیره…":"ثبت رمز جدید"}</button></div></form></ModalShell>}
@@ -417,7 +881,12 @@ function LogsWorkspace({refreshKey}:{refreshKey:number}) {
   const [tab,setTab]=useState("events"); const [rows,setRows]=useState<any[]>([]); const [error,setError]=useState(""); const [requestId,setRequestId]=useState(""); const [operation,setOperation]=useState(""); const [success,setSuccess]=useState(""); const [page,setPage]=useState(1); const [total,setTotal]=useState(0); const pageSize=50;
   useEffect(()=>{const p=new URLSearchParams({page:String(page),pageSize:String(pageSize)});if(requestId.trim())p.set("requestId",requestId.trim());if(operation.trim())p.set(tab==="events"?"action":"operation",operation.trim());if(tab==="exchange"&&success)p.set("success",success);api<any>(`/api/logs/${tab}?${p}`).then(d=>{setRows(d.items||[]);setTotal(d.pagination?.total||0);setError("")}).catch(e=>setError(msgOf(e)))},[tab,requestId,operation,success,page,refreshKey]);
   const pages=Math.max(1,Math.ceil(total/pageSize)); const reset=(fn:(v:any)=>void,v:any)=>{setPage(1);fn(v)};
-  return <><section className="welcome"><div><div className="eyebrow"><span/> دسترسی برخط</div><h1>گزارش‌های سامانه</h1><p>رویدادها و تبادل اطلاعات با سازمان، با رعایت سطح دسترسی نقش شما.</p></div></section><section className="records"><div className="records-head"><div><h2>{tab==="events"?"رویدادهای درخواست":"تبادل با سازمان"}</h2><p>{new Intl.NumberFormat("fa-IR").format(total)} نتیجه</p></div><div className="record-tools"><select className="filter-select" value={tab} onChange={e=>{setTab(e.target.value);setPage(1)}}><option value="events">رویدادها</option><option value="exchange">گزارش تبادل</option></select><label className="search"><Search size={16}/><input value={requestId} onChange={e=>reset(setRequestId,e.target.value)} placeholder="جستجوی شناسه درخواست"/></label><label className="search"><Search size={16}/><input value={operation} onChange={e=>reset(setOperation,e.target.value)} placeholder={tab==="events"?"نام رویداد (مثلاً created)":"نام عملیات"}/></label>{tab==="exchange"&&<select className="filter-select" value={success} onChange={e=>reset(setSuccess,e.target.value)}><option value="">همه نتایج</option><option value="true">موفق</option><option value="false">ناموفق</option></select>}</div></div>{error?<ErrorBox text={error}/>:<div className="table-scroll"><table><thead><tr>{tab==="events"?<><th>درخواست</th><th>رویداد</th><th>از وضعیت</th><th>به وضعیت</th><th>کاربر</th><th>تاریخ</th></>:<><th>درخواست</th><th>عملیات</th><th>نتیجه</th><th>مدت (ms)</th><th>خطا</th><th>تاریخ</th></>}</tr></thead><tbody>{rows.map((r,i)=><tr key={r.id||i}><td>{r.requestNumber||r.requestId}</td><td>{label(r.action||r.operation)}</td>{tab==="events"?<><td>{label(r.fromStatus)}</td><td>{label(r.toStatus)}</td><td>{r.actor?.fullName||r.actorId||"سامانه"}{r.actor?.role?` · ${roleLabels[r.actor.role]||r.actor.role}`:""}</td></>:<><td>{r.success?"موفق":"ناموفق"}</td><td>{r.durationMs}</td><td>{r.errorMessage||"—"}</td></>}<td>{dateLabel(r.createdAt)}</td></tr>)}</tbody></table>{rows.length===0&&<div className="empty-cell">موردی پیدا نشد.</div>}</div>}<Pagination page={page} pages={pages} total={total} onChange={setPage}/></section></>;
+  const logColumns:ResponsiveTableColumn<any>[]=tab==="events"?[
+    {label:"درخواست",render:r=>r.requestNumber||r.requestId},{label:"رویداد",render:r=>label(r.action||r.operation)},{label:"از وضعیت",render:r=>label(r.fromStatus)},{label:"به وضعیت",render:r=>label(r.toStatus)},{label:"کاربر",render:r=><>{r.actor?.fullName||r.actorId||"سامانه"}{r.actor?.role?` · ${roleLabels[r.actor.role]||r.actor.role}`:""}</>},{label:"تاریخ",render:r=>dateLabel(r.createdAt)},
+  ]:[
+    {label:"درخواست",render:r=>r.requestNumber||r.requestId},{label:"عملیات",render:r=>label(r.operation)},{label:"نتیجه",render:r=>r.success?"موفق":"ناموفق"},{label:"مدت (ms)",render:r=>r.durationMs},{label:"خطا",render:r=>r.errorMessage||"—"},{label:"تاریخ",render:r=>dateLabel(r.createdAt)},
+  ];
+  return <><section className="welcome"><div><div className="eyebrow"><span/> دسترسی برخط</div><h1>گزارش‌های سامانه</h1><p>رویدادها و تبادل اطلاعات با سازمان، با رعایت سطح دسترسی نقش شما.</p></div></section><section className="records"><div className="records-head"><div><h2>{tab==="events"?"رویدادهای درخواست":"تبادل با سازمان"}</h2><p>{new Intl.NumberFormat("fa-IR").format(total)} نتیجه</p></div><div className="record-tools"><select className="filter-select" value={tab} onChange={e=>{setTab(e.target.value);setPage(1)}}><option value="events">رویدادها</option><option value="exchange">گزارش تبادل</option></select><label className="search"><Search size={16}/><input value={requestId} onChange={e=>reset(setRequestId,e.target.value)} placeholder="جستجوی شناسه درخواست"/></label><label className="search"><Search size={16}/><input value={operation} onChange={e=>reset(setOperation,e.target.value)} placeholder={tab==="events"?"نام رویداد (مثلاً created)":"نام عملیات"}/></label>{tab==="exchange"&&<select className="filter-select" value={success} onChange={e=>reset(setSuccess,e.target.value)}><option value="">همه نتایج</option><option value="true">موفق</option><option value="false">ناموفق</option></select>}</div></div>{error?<ErrorBox text={error}/>:<ResponsiveTable rows={rows} columns={logColumns} rowKey={(r,i)=>r.id||i} emptyText="موردی پیدا نشد."/>}<Pagination page={page} pages={pages} total={total} onChange={setPage}/></section></>;
 }
 
 

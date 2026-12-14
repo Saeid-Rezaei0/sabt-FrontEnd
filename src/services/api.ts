@@ -47,7 +47,17 @@ export async function api<T = any>(path: string, options: RequestInit = {}, retr
     if (await refreshSession()) return api(path, options, false);
     window.dispatchEvent(new Event("sabt:unauthorized"));
   }
-  return decode(response);
+  const data = await decode(response);
+  notifyIfChanged(path, options.method);
+  return data;
+}
+
+/** هر عملیات تغییر داده (ثبت، ویرایش، حذف، اقدام روی پرونده) → همه فهرست‌ها خودکار بروز شوند */
+export const DATA_CHANGED_EVENT = "sabt:data-changed";
+function notifyIfChanged(path: string, method?: string) {
+  const m = (method || "GET").toUpperCase();
+  if (m === "GET" || path.startsWith("/api/auth/")) return;
+  window.dispatchEvent(new Event(DATA_CHANGED_EVENT));
 }
 
 export const json = (method: string, data?: unknown): RequestInit => ({ method, ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
