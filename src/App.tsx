@@ -74,13 +74,17 @@ export default function App() {
   }, [session]);
   const toggleSidebar = () => setSidebarCollapsed(current => { const next = !current; localStorage.setItem("sabt-sidebar-collapsed", String(next)); return next; });
   const navItems = useMemo(() => {
-    const list: {id:string; title:string; icon:any}[] = [{id:"overview",title:"نمای کلی",icon:Home}, ...services.map(s=>({id:s.key,title:s.title,icon:s.icon}))];
-    // ترتیب منو: نمای کلی، درج ادعا، درج گواهی اقدام، تهیه نقشه ثبتی، اطلاعات پایه، …
+    // ترتیب منو: اطلاعات پایه، نمای کلی، درج ادعا، درج گواهی اقدام، تهیه نقشه ثبتی، سپس منوهای فقط مدیر
+    const list: {id:string; title:string; icon:any}[] = [];
     if (BASE_INFO_ROLES.includes(role)) list.push({id:"base-info",title:"اطلاعات پایه",icon:Database});
-    if (SIMULATOR_ROLES.includes(role)) list.push({id:"simulator",title:"شبیه‌ساز سازمان",icon:ShieldCheck});
-    if (canAdmin) list.push({id:"users",title:"مدیریت کاربران",icon:Users},{id:"tariffs",title:"تعرفه خدمات",icon:Wallet});
-    if (["admin","org_auditor"].includes(role)) list.push({id:"logs",title:"گزارش‌های سامانه",icon:Activity});
-    if (role) list.push({id:"docs",title:"راهنما و مستندات",icon:FileText});
+    list.push({id:"overview",title:"نمای کلی",icon:Home}, ...services.map(s=>({id:s.key,title:s.title,icon:s.icon})));
+    if (canAdmin) list.push(
+      {id:"simulator",title:"شبیه‌ساز سازمان",icon:ShieldCheck},
+      {id:"users",title:"مدیریت کاربران",icon:Users},
+      {id:"tariffs",title:"تعرفه خدمات",icon:Wallet},
+      {id:"logs",title:"گزارش‌های سامانه",icon:Activity},
+      {id:"docs",title:"راهنما و مستندات",icon:FileText},
+    );
     return list;
   }, [canAdmin, role]);
   const heading = navItems.find(x=>x.id===active)?.title || "نمای کلی";
@@ -651,7 +655,6 @@ function DocsWorkspace(_props: { refreshKey: number }) {
 }
 
 const BASE_INFO_ROLES = ["admin","operator","legal_expert"];
-const SIMULATOR_ROLES = ["admin","operator","legal_expert","surveyor"];
 const IRAN = { minLat:24, maxLat:40.5, minLng:43.5, maxLng:64 };
 const inIran = (lat:number,lng:number) => lat>=IRAN.minLat&&lat<=IRAN.maxLat&&lng>=IRAN.minLng&&lng<=IRAN.maxLng;
 
