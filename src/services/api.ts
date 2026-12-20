@@ -7,7 +7,8 @@ export const DEFAULT_API_BASE = process.env.NODE_ENV === "production"
   ? "https://api-sabt.havir.ir"
   : "http://localhost:4010";
 // Set REACT_APP_API_BASE_URL at build time to override the environment default.
-export const getApiBase = () => (process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE).replace(/\/+$/, "");
+// در محیط توسعه (npm start) درخواست‌ها به همان آدرس فرانت می‌روند و src/setupProxy.js آن‌ها را به بک‌اند می‌فرستد (بدون CORS)
+export const getApiBase = () => (process.env.NODE_ENV === "development" ? "" : (process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE).replace(/\/+$/, ""));
 export const getSession = (): Session | null => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return null; } };
 export const saveSession = (value: Session | null) => value ? localStorage.setItem(SESSION_KEY, JSON.stringify(value)) : localStorage.removeItem(SESSION_KEY);
 

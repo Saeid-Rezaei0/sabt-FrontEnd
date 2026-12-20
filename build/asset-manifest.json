@@ -1,7 +1,7 @@
 {
   "files": {
-    "main.css": "/static/css/main.481f1d08.css",
-    "main.js": "/static/js/main.d79a2bbc.js",
+    "main.css": "/static/css/main.6a722f49.css",
+    "main.js": "/static/js/main.f376a2e4.js",
     "static/media/IRANSansWeb(FaNum)_Light.ttf": "/static/media/IRANSansWeb(FaNum)_Light.655ba951f59a5b99d862.ttf",
     "static/media/IRANSansWeb(FaNum)_UltraLight.ttf": "/static/media/IRANSansWeb(FaNum)_UltraLight.f990060e4f05924f075d.ttf",
     "static/media/IRANSansWeb(FaNum).ttf": "/static/media/IRANSansWeb(FaNum).bbf8f452d6965b73778f.ttf",
@@ -21,11 +21,11 @@
     "static/media/IRANSansWeb(FaNum)_Medium.woff2": "/static/media/IRANSansWeb(FaNum)_Medium.4e871a305f8737ed289b.woff2",
     "static/media/IRANSansWeb(FaNum)_Black.woff2": "/static/media/IRANSansWeb(FaNum)_Black.6c00741182251a0da085.woff2",
     "index.html": "/index.html",
-    "main.481f1d08.css.map": "/static/css/main.481f1d08.css.map",
-    "main.d79a2bbc.js.map": "/static/js/main.d79a2bbc.js.map"
+    "main.6a722f49.css.map": "/static/css/main.6a722f49.css.map",
+    "main.f376a2e4.js.map": "/static/js/main.f376a2e4.js.map"
   },
   "entrypoints": [
-    "static/css/main.481f1d08.css",
-    "static/js/main.d79a2bbc.js"
+    "static/css/main.6a722f49.css",
+    "static/js/main.f376a2e4.js"
   ]
 }

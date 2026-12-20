@@ -475,3 +475,108 @@ form .section-title:nth-of-type(3n){border-right-color:#b7791f!important;backgro
 .swal-sim{margin-top:12px;padding:10px 12px;border-radius:10px;background:#fff8e6;border:1px solid #f1d58a;text-align:right;font-size:13px;line-height:1.9}
 .swal-sim ul{margin:6px 0;padding-right:18px}
 .swal-sim small{display:block;color:#6b5a26}
+
+/* ===== اعتبارسنجی لحظه‌ای فیلدها ===== */
+.form-field.invalid input,.form-field.invalid select,.form-field.invalid .date-field input,.request-form-group .form-field.invalid input,.request-form-group .form-field.invalid select{border-color:#d9534f!important;background:#fff7f7!important;box-shadow:0 0 0 3px #d9534f1a!important}
+.field-error{display:block;margin:4px 0 0;color:#c0392b;font-size:11px;font-weight:600;line-height:1.8}
+
+/* ===== ماده ۱۱: جدول هزینه ===== */
+.fee-table{margin:4px 0 0;padding:0;display:grid;gap:6px}
+.fee-table>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 12px;border:1px solid #e3e8ef;border-radius:9px;background:#fff}
+.fee-table dt{color:#4b5b6f;font-size:12px}
+.fee-table dd{margin:0;color:#233a5c;font-weight:700;font-size:13px;white-space:nowrap}
+.fee-table .fee-total{background:#eef4ff;border-color:#c8d7f3}
+.fee-table .fee-total dt,.fee-table .fee-total dd{color:#1f4a8f;font-weight:800}
+
+/* ===== تعرفه خدمات (یک فرم) ===== */
+.tariff-actions{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:14px;padding:12px 14px;border:1px solid #e3e8ef;border-radius:12px;background:#ffffffee;backdrop-filter:blur(4px)}
+.tariff-actions .muted{margin-left:auto;color:#a06a00;font-size:12px}
+.tariff-card .field-note{margin-top:2px}
+
+/* ===== شبیه‌ساز ساده ===== */
+.sim-simple{display:grid;gap:14px}
+.sim-add{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px 16px;padding:16px;border:1px solid #e3e8ef;border-radius:12px;background:#f8fafc}
+.sim-add .wide{grid-column:1/-1}
+.sim-add-actions{display:flex;justify-content:flex-end}
+.sim-effect{color:#9b3b2f;font-size:12px;line-height:1.9}
+.sim-map-hint{margin:0}
+@media(max-width:700px){.sim-add{grid-template-columns:1fr}}
+
+/* ===== زیرمنوی اطلاعات پایه ===== */
+.nav-group{display:flex;flex-direction:column}
+.nav-link .nav-caret{margin-right:auto;transition:transform .15s ease}
+.nav-link.expanded .nav-caret{transform:rotate(180deg)}
+.nav-sub{display:flex;flex-direction:column;gap:2px;margin:2px 0 6px;padding-right:18px;border-right:2px solid #e3e9f3;margin-right:18px;max-height:46vh;overflow-y:auto}
+.nav-sub button{display:block;width:100%;padding:6px 10px;border:0;border-radius:7px;background:transparent;color:#5d6d82;font-size:11.5px;text-align:right;line-height:1.7;cursor:pointer}
+.nav-sub button:hover{background:#f2f5fb;color:#34508d}
+.nav-sub button.selected{background:#edf1fa;color:#4664ae;font-weight:700}
+.sidebar.collapsed .nav-sub,.sidebar.collapsed .nav-caret{display:none}
+.baseinfo-layout.single{grid-template-columns:1fr}
+.baseinfo-cat-select{display:flex;flex-direction:column;gap:6px;max-width:420px;margin-bottom:12px;color:#344458;font-size:12px;font-weight:600}
+.baseinfo-cat-select select{min-height:42px;padding:0 12px;border:1px solid #dfe5ec;border-radius:9px;background:#fbfcfe;font:inherit}
+
+/* انتخابگر تاریخ: عدد روز/ماه/سالِ انتخاب‌شده یا امروز روی پس‌زمینه آبی دیده شود */
+.rmdp-wrapper .rmdp-day.rmdp-selected span:not(.highlight),.rmdp-wrapper .rmdp-day.rmdp-today.rmdp-selected span:not(.highlight){background-color:#4664ae!important;color:#fff!important;box-shadow:0 0 3px #4664ae80}
+.rmdp-wrapper .rmdp-day.rmdp-today:not(.rmdp-selected) span{background-color:#e3eaf8!important;color:#24427f!important;font-weight:700}
+.rmdp-wrapper .rmdp-day:not(.rmdp-disabled):not(.rmdp-day-hidden) span:hover{background-color:#dbe5f7!important;color:#1f3f73!important}
+.rmdp-wrapper .rmdp-day.rmdp-selected span:not(.highlight):hover{background-color:#3a5799!important;color:#fff!important}
+.rmdp-wrapper .rmdp-header-values span{color:#1f3f73;font-weight:700}
+.form-field small.field-error,.request-form-group .form-field small.field-error{display:block;color:#c0392b!important;font-size:11.5px!important;font-weight:600!important;line-height:1.8}
+.baseinfo .baseinfo-cat-select{padding:16px 16px 0}
+
+/* ===== زیرمنوی اطلاعات پایه: عریض‌تر، اسکرول ظریف، عنوان‌های بلند با فونت کوچک‌تر ===== */
+.nav-sub{margin:2px 14px 8px 0;padding:2px 8px 2px 0;border-right:1px solid #e1e7f0;gap:1px;max-height:44vh;overflow-y:auto;overscroll-behavior:contain}
+/* فایرفاکس (مرورگرهای Chromium از ::-webkit-scrollbar پایین استفاده می‌کنند) */
+@supports not selector(::-webkit-scrollbar){.nav-sub{scrollbar-width:thin;scrollbar-color:#cfd8e6 transparent}}
+.nav-sub::-webkit-scrollbar{width:4px}
+.nav-sub::-webkit-scrollbar-track{background:transparent}
+.nav-sub::-webkit-scrollbar-thumb{background:#d3dbe8;border-radius:4px}
+.nav-sub::-webkit-scrollbar-thumb:hover{background:#b4c1d6}
+.nav-sub::-webkit-scrollbar-button{display:none;height:0}
+.nav-sub button{padding:6px 9px;font-size:11.5px;line-height:1.7;border-radius:6px;position:relative}
+.nav-sub button.long{font-size:10.5px;line-height:1.65;letter-spacing:-.1px}
+.nav-sub button.selected::before{content:"";position:absolute;right:-9px;top:7px;bottom:7px;width:2px;border-radius:2px;background:#4664ae}
+
+/* ===== اطلاعات پایه: ورودی افزودن بالای جدول ===== */
+.baseinfo-add-top{margin:0 16px 12px;display:flex;gap:10px}
+.baseinfo-add-top input{flex:1;min-height:42px;padding:0 12px;border:1px solid #dfe5ec;border-radius:9px;background:#fbfcfe;font:inherit}
+.baseinfo-add-top input:focus{outline:none;border-color:#8ea6d6;box-shadow:0 0 0 3px #4664ae1a;background:#fff}
+
+/* ===== شبیه‌ساز: دو حالت ثبت ===== */
+.sim-mode{display:flex;gap:6px;padding:4px;border:1px solid #e3e8ef;border-radius:10px;background:#fff;width:max-content;max-width:100%}
+.sim-mode button{border:0;background:transparent;padding:8px 14px;border-radius:7px;color:#5d6d82;font:inherit;font-size:12px;cursor:pointer}
+.sim-mode button.selected{background:#4664ae;color:#fff;font-weight:700}
+.sim-kind-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;padding:12px;border:1px solid #e3e8ef;border-radius:10px;background:#fff}
+.sim-kind-tools{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.sim-kind-tools b{margin-left:auto;color:#344458;font-size:12px}
+.sim-kind-list .check-line{font-size:12px;line-height:1.8;align-items:flex-start}
+.sim-kind-list .check-line.disabled{color:#a6b0bd;cursor:not-allowed}
+.sim-kind-list .check-line small{color:#a6b0bd;font-size:10.5px}
+.sim-positive{color:#1f7a4d;font-size:12px;line-height:1.9}
+@media(max-width:700px){.sim-kind-list{grid-template-columns:1fr}}
+
+/* ===== فوتر ===== */
+.app-footer{padding:18px 24px 22px;text-align:center;font-size:11.5px;color:#7a8795;border-top:1px solid #e8edf3;margin-top:24px}
+.app-footer a{color:#4664ae;text-decoration:none;font-weight:600}
+.app-footer a:hover{text-decoration:underline}
+
+.app-footer{display:flex;justify-content:center;align-items:center;width:100%}
+/* انتخاب فایل فارسی */
+.file-pick{position:relative;display:flex;align-items:center;gap:10px;min-height:43px;padding:5px 6px 5px 12px;border:1px solid #dfe5ec;border-radius:9px;background:#fbfcfe;cursor:pointer}
+.file-pick input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;min-height:0!important;border:0!important}
+.file-pick-btn{flex:none;padding:6px 12px;border-radius:7px;background:#eef3fb;color:#3a5799;font-size:12px;font-weight:700}
+.file-pick-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#66768a;font-size:12px;font-weight:400}
+.file-pick:focus-within{border-color:#8ea6d6;box-shadow:0 0 0 3px #4664ae1a}
+
+/* فوتر کل داشبورد: همیشه پایین صفحه، متن سمت چپ */
+.main{display:flex;flex-direction:column;min-height:100vh}
+.main>.content{flex:1 0 auto;width:100%}
+.app-footer{margin-top:auto;justify-content:flex-end;text-align:left;padding:14px 38px 16px;background:#fff;border-top:1px solid #e8edf3}
+@media(max-width:1100px){.app-footer{padding-left:24px;padding-right:24px}}
+@media(max-width:700px){.app-footer{padding:12px 14px;justify-content:center}}
+/* اطلاعات دریافتی از سازمان (جدول برچسب‌دار) */
+.info-list{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
+.info-list>div{display:flex;flex-direction:column;gap:3px;padding:9px 12px;border:1px solid #e6ebf2;border-radius:9px;background:#fafbfd}
+.info-list dt{color:#7a8795;font-size:11px}
+.info-list dd{margin:0;color:#24364f;font-size:12.5px;font-weight:600;overflow-wrap:anywhere}
+@media(max-width:700px){.info-list{grid-template-columns:1fr}}

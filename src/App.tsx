@@ -13,6 +13,7 @@ import Swal from "sweetalert2";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { alertError, alertOutcome, alertSuccess, confirmAction } from "./utils/alerts";
+import { ageInYears, isSanaRegistered, legalIdError, MIN_AGE, mobileError, nationalCodeError, personIdError, postalCodeError } from "./utils/validate";
 import { api, asciiDigits, DATA_CHANGED_EVENT, getApiBase, getSession, json, saveSession, toGregorianDate, User } from "./services/api";
 
 type ServiceKey = "maps" | "claims" | "action-certificates";
@@ -37,7 +38,6 @@ const fieldLabels: Record<string,string> = { applicant:"متقاضی", nationalC
 const fieldLabel = (path: string) => String(path || "").split(/[.[\]]+/).filter(Boolean).map(p => /^\d+$/.test(p) ? `ردیف ${new Intl.NumberFormat("fa-IR").format(Number(p)+1)}` : fieldLabels[p] || p).join(" ‹ ");
 const msgOf = (e: any) => faText(e?.message || "ارتباط با سرور برقرار نشد. آدرس API و وضعیت بک‌اند را بررسی کنید.");
 const errorFields = (e: any) => (e?.errors || []).map((x: any) => { const f = fieldLabel(x.field || x.path || ""); const m = faText(x.message || x.msg || "اطلاعات نامعتبر است"); return f ? `${f}: ${m}` : m; }).filter(Boolean);
-const faJson = (v: any) => faText(JSON.stringify(v, null, 2));
 const clean = (obj: Record<string, any>) => Object.fromEntries(Object.entries(obj).filter(([,v]) => v !== "" && v !== undefined));
 
 export default function App() {
@@ -52,6 +52,9 @@ export default function App() {
   const [createService, setCreateService] = useState<ServiceKey|null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [query, setQuery] = useState("");
+  const [baseCats, setBaseCats] = useState<{key:string;title:string}[]>([]);
+  const [baseCat, setBaseCat] = useState("");
+  const [baseOpen, setBaseOpen] = useState(true);
   const user = session?.user as User|undefined;
   const role = user?.role || "";
   const canAdmin = role === "admin";
@@ -60,6 +63,12 @@ export default function App() {
   useEffect(() => { let done=false; fetch(`${getApiBase()}/health`).then(r=>r.ok?r.json():Promise.reject()).then(()=>!done&&setApiOnline(true)).catch(()=>!done&&setApiOnline(false)); return ()=>{done=true}; }, [refreshKey]);
   const signOut = async () => { try { await api("/api/auth/logout", json("POST")); } catch {} saveSession(null); setSession(null); setActive("overview"); };
   const refresh = () => setRefreshKey(x=>x+1);
+  useEffect(() => {
+    if (!session || !BASE_INFO_ROLES.includes(session.user?.role || "")) { setBaseCats([]); return; }
+    let live = true;
+    api<any>("/api/base-info").then(d => { if (!live) return; const list = (d.categories || []).map((c: any) => ({ key: c.key, title: c.title })); setBaseCats(list); setBaseCat(cur => cur || list[0]?.key || ""); }).catch(() => {});
+    return () => { live = false; };
+  }, [session]);
   // بروزرسانی خودکار: بعد از هر عملیات، هنگام برگشت به صفحه، و هر ۱۵ ثانیه (فقط وقتی صفحه دیده می‌شود)
   useEffect(() => {
     if (!session) return;
@@ -94,12 +103,13 @@ export default function App() {
     <aside className={`sidebar ${mobileNav?"open":""} ${sidebarCollapsed?"collapsed":""}`}>
       <div className="brand"><div className="brand-icon"><ShieldCheck size={23}/></div><div><b>ثبت‌یار</b><small>سامانه مدیریت املاک</small></div><button className="close-menu" onClick={()=>setMobileNav(false)}><X/></button></div>
       <div className="office"><span className="office-icon"><Building2 size={18}/></span><span><b>کارگزاری ثبت اسناد</b><small>{user?.fullName || `${user?.firstName || ""} ${user?.lastName || ""}`}</small></span><ChevronDown size={16}/></div>
-      <div className="nav-caption">سامانه ثبت رسمی</div><nav>{navItems.map(({id,title,icon:Icon})=><button key={id} className={`nav-link ${active===id?"selected":""}`} onClick={()=>{setActive(id);setMobileNav(false)}}><Icon size={18}/><span>{title}</span></button>)}</nav>
+      <div className="nav-caption">سامانه ثبت رسمی</div><nav>{navItems.map(({id,title,icon:Icon})=>id==="base-info"&&baseCats.length?<div key={id} className="nav-group"><button className={`nav-link ${active===id?"selected":""} ${baseOpen?"expanded":""}`} aria-expanded={baseOpen} onClick={()=>{setActive(id);setBaseOpen(o=>active!==id?true:!o)}}><Icon size={18}/><span>{title}</span><ChevronDown size={15} className="nav-caret"/></button>{baseOpen&&<div className="nav-sub" role="group" aria-label="دسته‌های اطلاعات پایه">{baseCats.map(c=><button key={c.key} title={c.title} className={`${active===id&&baseCat===c.key?"selected":""} ${c.title.length>24?"long":""}`} onClick={()=>{setActive(id);setBaseCat(c.key);setMobileNav(false)}}>{c.title}</button>)}</div>}</div>:<button key={id} className={`nav-link ${active===id?"selected":""}`} onClick={()=>{setActive(id);setMobileNav(false)}}><Icon size={18}/><span>{title}</span></button>)}</nav>
       <div className="sidebar-bottom"><div className="api-chip"><i className={apiOnline?"online":apiOnline===false?"offline":""}/><span>{apiOnline===true?"API در دسترس":apiOnline===false?"API قطع است":"در حال بررسی اتصال"}</span></div><div className="user"><div className="avatar">{user?.firstName?.slice(0,1)||"؟"}</div><span><b>{user?.fullName || `${user?.firstName||""} ${user?.lastName||""}`}</b><small>{roleLabels[role] || "کاربر"}</small></span><button className="ghost-icon" onClick={signOut} title="خروج"><LogOut size={17}/></button></div></div>
     </aside>
     {mobileNav&&<button className="scrim" onClick={()=>setMobileNav(false)} aria-label="بستن منو"/>}
     <main className={`main ${sidebarCollapsed?"sidebar-collapsed":""}`}><header className="topbar"><div className="crumb"><button className="sidebar-toggle" onClick={toggleSidebar} title={sidebarCollapsed?"باز کردن نوار کناری":"بستن نوار کناری"} aria-label={sidebarCollapsed?"باز کردن نوار کناری":"بستن نوار کناری"}>{sidebarCollapsed?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}</button><button className="menu-btn" onClick={()=>setMobileNav(true)}><Menu/></button><span>سامانه ثبت رسمی</span><ChevronLeft size={15}/><b>{isService?<><span className="service-title-desktop">{pageTitle}</span><span className="service-title-mobile">{pageTitle}</span></>:pageTitle}</b></div><div className="top-actions"><span className="secure"><i className={apiOnline?"":"offline"}/> {apiOnline?"اتصال API برقرار است":"وضعیت اتصال"}</span><button className="icon-btn" onClick={refresh} title="بروزرسانی"><RefreshCw size={18}/></button><div className="date">{new Intl.DateTimeFormat("fa-IR-u-ca-persian",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Tehran"}).format(new Date())}</div></div></header>
-      <div className="content">{!session ? <LoginPanel onLogin={s=>{saveSession(s);setSession(s);setChangePassword(Boolean(s.user?.mustChangePassword));refresh()}}/> : changePassword ? <PasswordPanel onDone={u=>{const next={...session,user:u};saveSession(next);setSession(next);setChangePassword(false);toastIt("رمز عبور با موفقیت تغییر کرد")}}/> : active==="overview" ? <Overview sessionRole={role} onNavigate={setActive} refreshKey={refreshKey} onEdit={setEditRecord}/> : isService ? <ServiceWorkspace service={active as ServiceKey} query={query} setQuery={setQuery} refreshKey={refreshKey} refresh={refresh} open={setOpenRecord} edit={setEditRecord} create={()=>setCreateService(active as ServiceKey)} toast={toastIt}/> : active==="base-info" ? <BaseInfoWorkspace refreshKey={refreshKey} canWrite={["admin","operator"].includes(role)}/> : active==="simulator" ? <SimulatorWorkspace refreshKey={refreshKey} canWrite={role==="admin"}/> : active==="docs" ? <DocsWorkspace refreshKey={refreshKey}/> : active==="users" ? <UsersWorkspace refreshKey={refreshKey} toast={toastIt}/> : active==="tariffs" ? <TariffsWorkspace refreshKey={refreshKey} toast={toastIt}/> : active==="logs" ? <LogsWorkspace refreshKey={refreshKey}/> : <Overview sessionRole={role} onNavigate={setActive} refreshKey={refreshKey} onEdit={setEditRecord}/>}</div>
+      <div className="content">{!session ? <LoginPanel onLogin={s=>{saveSession(s);setSession(s);setChangePassword(Boolean(s.user?.mustChangePassword));refresh()}}/> : changePassword ? <PasswordPanel onDone={u=>{const next={...session,user:u};saveSession(next);setSession(next);setChangePassword(false);toastIt("رمز عبور با موفقیت تغییر کرد")}}/> : active==="overview" ? <Overview sessionRole={role} onNavigate={setActive} refreshKey={refreshKey} onEdit={setEditRecord}/> : isService ? <ServiceWorkspace service={active as ServiceKey} query={query} setQuery={setQuery} refreshKey={refreshKey} refresh={refresh} open={setOpenRecord} edit={setEditRecord} create={()=>setCreateService(active as ServiceKey)} toast={toastIt}/> : active==="base-info" ? <BaseInfoWorkspace refreshKey={refreshKey} canWrite={["admin","operator"].includes(role)} category={baseCat} onCategory={setBaseCat}/> : active==="simulator" ? <SimulatorWorkspace refreshKey={refreshKey} canWrite={role==="admin"}/> : active==="docs" ? <DocsWorkspace refreshKey={refreshKey}/> : active==="users" ? <UsersWorkspace refreshKey={refreshKey} toast={toastIt}/> : active==="tariffs" ? <TariffsWorkspace refreshKey={refreshKey} toast={toastIt}/> : active==="logs" ? <LogsWorkspace refreshKey={refreshKey}/> : <Overview sessionRole={role} onNavigate={setActive} refreshKey={refreshKey} onEdit={setEditRecord}/>}</div>
+      <footer className="app-footer"><a href="https://havir.ir" target="_blank" rel="noopener noreferrer">طراحی شده توسط شرکت هوشمند پرداز هاویر</a></footer>
     </main>
     {openRecord&&<RecordModal refreshKey={refreshKey} record={openRecord} service={services.find(s=>s.key===serviceNav(openRecord.type))||services.find(s=>s.key===active)||services[0]} role={role} onClose={()=>setOpenRecord(null)} onEdit={()=>{setEditRecord(openRecord);setOpenRecord(null)}} onChanged={(r)=>{setOpenRecord(r);refresh()}} toast={toastIt}/>}
     {createService&&<RequestForm service={createService} onClose={()=>setCreateService(null)} onSaved={r=>{setCreateService(null);refresh();if(r)setOpenRecord(r)}}/>}
@@ -129,7 +139,7 @@ function LoginPanel({onLogin}:{onLogin:(s:any)=>void}) {
     }
     const d=await api<any>("/api/auth/verify",json("POST",login.includes("@")?{email:login.trim(),code:asciiDigits(code)}:{phone:asciiDigits(login.trim()),code:asciiDigits(code)}));
     finishLogin(d);
-  }catch(e:any){const message=e instanceof TypeError?`اتصال به API (${getApiBase()}) برقرار نشد. مطمئن شوید بک‌اند اجراست و CORS برای ${window.location.origin} مجاز شده است.`:msgOf(e);setError([message,...errorFields(e)].join(" · "));}finally{setLoading(false)}};
+  }catch(e:any){const message=e instanceof TypeError?(getApiBase()?`اتصال به سرور (${getApiBase()}) برقرار نشد. مطمئن شوید بک‌اند اجراست.`:"اتصال به سرور برقرار نشد. مطمئن شوید بک‌اند اجراست (docker compose up -d در پوشه Backend/BackEnd)."):msgOf(e);setError([message,...errorFields(e)].join(" · "));}finally{setLoading(false)}};
   const isCodeStep=mode==="verify"||mode==="mfa";
   return <section className="modal-backdrop login-view"><div className="modal login-card" role="dialog" aria-modal="true"><span className="login-mark"><ShieldCheck size={26}/></span><h1>{mode==="mfa"?"تأیید دومرحله‌ای":"ورود به سامانه ثبت‌یار"}</h1><p>{mode==="mfa"?mfaMessage:"حساب کاربری باید توسط مدیر سامانه ایجاد شده باشد."}</p><form onSubmit={submit}>{!isCodeStep&&<label>{login.includes("@")?"ایمیل":"شماره همراه، ایمیل یا کد ملی"}<input autoFocus required value={login} onChange={e=>setLogin(e.target.value)} placeholder="مثال: ۰۹۱۲۱۲۳۴۵۶۷"/></label>}{mode==="password"&&<label>رمز عبور<input type="password" required value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password"/></label>}{isCodeStep&&<><label>{mode==="mfa"?"کد پیامکی دومرحله‌ای":"کد یکبارمصرف"}<input autoFocus required inputMode="numeric" maxLength={6} value={code} onChange={e=>setCode(e.target.value)} placeholder="کد ۶ رقمی"/></label>{devCode&&<div className="inline-note">کد محیط توسعه: <b>{devCode}</b></div>}</>}{error&&<div className="error-box">{error}</div>}<button className="primary" disabled={loading}>{loading?"در حال بررسی…":isCodeStep?"تأیید و ورود":"ورود"}</button></form><button className="text-button" onClick={()=>{setError("");setDevCode("");setMfaToken("");setMode(mode==="password"?"otp":"password")}}>{mode==="password"?"ورود با رمز یکبارمصرف":"بازگشت به ورود با رمز عبور"}</button></div></section>;
 }
@@ -271,13 +281,20 @@ function DocGroup({ title, intro, tone = "blue", children, foot }: { title?: str
   return <section className={`doc-group tone-${tone}`}>{title && <h4 className="doc-group-title">{title}</h4>}{intro && <p className="doc-article">{intro}</p>}<div className="form-grid">{children}</div>{foot && <p className="doc-foot">{foot}</p>}</section>;
 }
 
-function RequestSection({ title, number, tone = "blue", children, foot }: { title: string; number: string; tone?: string; children: React.ReactNode; foot?: string }) {
+function RequestSection({ title, tone = "blue", children, foot }: { title: string; number?: string; tone?: string; children: React.ReactNode; foot?: string }) {
   return <section className={`request-form-group ${tone}-request-group`}>
-    <header className="request-form-group-heading"><span className="request-group-number">{number}</span><div><h3>{title}</h3></div></header>
+    <header className="request-form-group-heading"><div><h3>{title}</h3></div></header>
     <div className="form-grid">{children}</div>
     {foot && <p className="doc-foot request-section-foot">{foot}</p>}
   </section>;
 }
+
+/** عنوان هزینه هر خدمت، عین ماده ۱۱ سند همان خدمت */
+const FEE_LABEL: Record<ServiceKey, string> = {
+  maps: "هزینه انجام این خدمت توسط کارگزاری",
+  claims: "هزینه درج ادعا توسط کارگزاری",
+  "action-certificates": "هزینه درج گواهی اقدام توسط کارگزاری",
+};
 
 const OUTCOME_UI: Record<string, { icon: "success" | "error" | "warning" | "info"; title: string }> = {
   consent: { icon: "success", title: "ثبت و به سازمان ارسال شد" },
@@ -316,6 +333,92 @@ function RequestForm({ service: requestedService, record, onClose, onSaved }: { 
   const opts = (key: string) => (base[key] || []).map((o: any) => (typeof o === "string" ? { value: o, label: label(o) } : o));
   const fee = Number(base.tariff?.amount || 0) + (needsExpert ? Number(base.tariff?.expertReviewFee || 0) : 0);
   const existingDocFile = rep.document?.fileId;
+  const [showAll, setShowAll] = useState(false); // بعد از اولین تلاش ثبت، خطای «الزامی» هم نمایش داده می‌شود
+
+  /** خطای هر فیلد؛ قالب نادرست همان لحظه، فیلد خالی بعد از تلاش ثبت */
+  const errs = (() => {
+    const e: Record<string, string> = {};
+    const need = (key: string, value: any, label: string) => { if (showAll && (value === undefined || value === null || String(value).trim() === "")) e[key] = `${label} الزامی است`; };
+    const put = (key: string, msg: string) => { if (msg) e[key] = msg; };
+    // اطلاعات اولیه متقاضی
+    need("applicant.nationalCode", app.nationalCode, "کد ملی متقاضی"); put("applicant.nationalCode", nationalCodeError(app.nationalCode, "کد ملی متقاضی"));
+    if (service === "claims") {
+      need("applicant.birthDate", app.birthDate, "تاریخ تولد متقاضی");
+      if (app.birthDate && ageInYears(app.birthDate) < MIN_AGE) e["applicant.birthDate"] = NOTE.nationalCode;
+      need("postalCode", data.postalCode, "کد پستی متقاضی");
+    }
+    need("applicant.mobile", app.mobile, "شماره تلفن همراه متقاضی"); put("applicant.mobile", mobileError(app.mobile));
+    need("applicant.sanaRegistered", app.sanaRegistered, "وضعیت ثبت نام متقاضی در سامانه ثنا قوه قضاییه");
+    if (app.sanaRegistered && !isSanaRegistered(app.sanaRegistered)) e["applicant.sanaRegistered"] = NOTE.sana;
+    need("applicant.role", app.role, "سمت متقاضی");
+    put("postalCode", postalCodeError(data.postalCode));
+    // نمایندگی
+    if (isLegal) {
+      need("representation.legalNationalId", rep.legalNationalId, "شناسه ملی شخص حقوقی"); put("representation.legalNationalId", legalIdError(rep.legalNationalId));
+      if (service === "claims") need("representation.establishmentDate", rep.establishmentDate, "تاریخ تأسیس شخص حقوقی");
+      need("representation.verificationMethod", rep.verificationMethod, "نحوه احراز نمایندگی");
+    }
+    if (isNatural) {
+      need("representation.principalNationalCode", rep.principalNationalCode, "کد ملی اصیل"); put("representation.principalNationalCode", nationalCodeError(rep.principalNationalCode, "کد ملی اصیل"));
+      if (service === "claims") need("representation.principalBirthDate", rep.principalBirthDate, "تاریخ تولد اصیل");
+    }
+    if (needsDoc) {
+      need("representation.document.date", rep.document?.date, "تاریخ تنظیم سند نمایندگی");
+      if (showAll && !file && !existingDocFile) e["representation.document.fileId"] = `${isNatural ? "تصویر سند رسمی نمایندگی" : "تصویر سند نمایندگی"} الزامی است`;
+    }
+    if (needsExpert) { need("expertNationalCode", data.expertNationalCode, "کد ملی کارشناس امور ثبتی و حقوقی"); put("expertNationalCode", nationalCodeError(data.expertNationalCode, "کد ملی کارشناس")); }
+    // درج ادعا
+    if (service === "claims") {
+      need("informedOfNote5", data.informedOfNote5, "اعلام اطلاع متقاضی از مفاد تبصره ۵ ماده ۱۰ قانون");
+      if (data.informedOfNote5 === "false") e.informedOfNote5 = NOTE.note5;
+      need("mapTrackingCode", data.mapTrackingCode, "کد رهگیری نقشه");
+      need("claimType", data.claimType, "نوع ادعا");
+      if (data.claimType === "easement") {
+        need("isOfficialOwnerOfDominant", data.isOfficialOwnerOfDominant, "آیا مدعی مالک رسمی ملک صاحب حق ارتفاق است؟");
+        if (data.isOfficialOwnerOfDominant === "true") (["unit", "section", "district", "mainPlate", "subPlate", "separatedFrom"] as const).forEach(k => need(`registry.${k}`, data.registry?.[k], fieldLabels[k]));
+        if (data.isOfficialOwnerOfDominant === "false") need("dominantClaimTrackingCode", data.dominantClaimTrackingCode, "کد رهگیری ثبت ادعای مالکیت عین یا منافع یا حق انتفاع ملک صاحب حق");
+      }
+    }
+    // درج گواهی اقدام
+    if (service === "action-certificates") {
+      need("isClaimantDeceased", data.isClaimantDeceased, "آیا مدعی فوت شده است؟");
+      need("claimTrackingCode", data.claimTrackingCode, "کد رهگیری درج ادعا");
+      if (data.isClaimantDeceased === "true") {
+        need("deceasedNationalCode", data.deceasedNationalCode, "کد ملی متوفی"); put("deceasedNationalCode", nationalCodeError(data.deceasedNationalCode, "کد ملی متوفی"));
+        need("deathDate", data.deathDate, "تاریخ فوت مدعی");
+      }
+    }
+    // تهیه نقشه ثبتی
+    if (service === "maps") {
+      need("province", data.province, "استان"); need("county", data.county, "شهرستان"); need("city", data.city, "شهر/روستا");
+      need("lat", data.lat, "عرض جغرافیایی"); need("lng", data.lng, "طول جغرافیایی");
+      if (data.lat !== "" && data.lat != null && (Number(data.lat) < 24 || Number(data.lat) > 40.5)) e.lat = "عرض جغرافیایی خارج از محدوده ایران است (بین ۲۴ تا ۴۰٫۵)";
+      if (data.lng !== "" && data.lng != null && (Number(data.lng) < 43.5 || Number(data.lng) > 64)) e.lng = "طول جغرافیایی خارج از محدوده ایران است (بین ۴۳٫۵ تا ۶۴)";
+      need("address", data.address, "نشانی ملک");
+      need("propertyType", data.propertyType, "نوع ملک"); need("usage", data.usage, "کاربری ملک"); need("ownershipType", data.ownershipType, "نوع مالکیت");
+      need("approximateArea", data.approximateArea, "مساحت تقریبی ملک");
+      if (data.approximateArea !== "" && data.approximateArea != null && !(Number(asciiDigits(String(data.approximateArea))) > 0)) e.approximateArea = "مساحت تقریبی ملک باید بیشتر از صفر باشد";
+      need("hasBuildings", data.hasBuildings, "آیا ملک اعیانی دارد؟");
+      need("annexCount", data.annexCount, "تعداد منضمات");
+      if (data.annexCount !== "" && data.annexCount != null) { const n = Number(asciiDigits(String(data.annexCount))); if (!Number.isInteger(n) || n < 0) e.annexCount = "تعداد منضمات باید عدد صحیح ۰ یا بیشتر باشد"; }
+      need("grantAccess", data.grantAccess, "آیا متقاضی درخواست اعطای دسترسی اشخاص دیگر به نقشه را دارد؟");
+      if (data.grantAccess === "true") {
+        const list = String(data.accessList || "").split(/[\s,،]+/).filter(Boolean);
+        if (showAll && !list.length) e.accessList = "حداقل یک کد ملی یا شناسه ملی وارد کنید";
+        const bad = list.find(x => personIdError(x));
+        if (bad) e.accessList = `«${bad}»: ${personIdError(bad)}`;
+      }
+      need("surveyorNationalCode", data.surveyorNationalCode, "کد ملی کارشناس نقشه برداری"); put("surveyorNationalCode", nationalCodeError(data.surveyorNationalCode, "کد ملی کارشناس نقشه برداری"));
+    }
+    return e;
+  })();
+  const er = (key: string) => errs[key];
+
+  // انتخاب‌هایی که طبق سند مانع ادامه است، همان لحظه در پنجره پیام اعلام می‌شوند
+  const blockAlert = (title: string, text: string) => alertError(title, [text]);
+  const onSana = (v: string) => { setApp("sanaRegistered", v); if (v && !isSanaRegistered(v)) blockAlert("امکان ثبت درخواست وجود ندارد", NOTE.sana); };
+  const onNote5 = (v: string) => { set("informedOfNote5", v); if (v === "false") blockAlert("امکان ثبت درخواست وجود ندارد", NOTE.note5); };
+  const onBirthDate = (v: any) => { setApp("birthDate", v); if (v && ageInYears(v) < MIN_AGE) blockAlert("امکان ثبت درخواست وجود ندارد", `${NOTE.nationalCode} (سن متقاضی طبق تاریخ تولد وارد شده ${new Intl.NumberFormat("fa-IR").format(Math.max(0, ageInYears(v)))} سال است)`); };
 
   const uploadDoc = async () => {
     if (!file) return existingDocFile;
@@ -329,7 +432,7 @@ function RequestForm({ service: requestedService, record, onClose, onSaved }: { 
       nationalCode: asciiDigits(app.nationalCode || ""),
       ...(service === "claims" ? { birthDate: toGregorianDate(app.birthDate) } : {}),
       mobile: asciiDigits(app.mobile || ""),
-      sanaRegistered: app.sanaRegistered === "true" ? true : app.sanaRegistered === "false" ? false : undefined,
+      sanaRegistered: app.sanaRegistered || undefined,
       role: app.role || undefined,
     });
     let representation: any;
@@ -366,7 +469,9 @@ function RequestForm({ service: requestedService, record, onClose, onSaved }: { 
   };
 
   const save = async (sendNow: boolean) => {
-    setError(""); setApiErrors([]);
+    setError(""); setApiErrors([]); setShowAll(true);
+    const problems = collectProblems();
+    if (problems.length) { await alertError("اطلاعات فرم کامل یا صحیح نیست؛ موارد زیر را اصلاح کنید", problems); return; }
     if (sendNow && base.requirePayment && fee > 0 && !paid && !(record && Number(record.dueAmount) === 0)) {
       await alertError("پیش از ارسال به سازمان، دریافت هزینه از متقاضی را تأیید کنید (ماده ۱۱).");
       return;
@@ -386,7 +491,7 @@ function RequestForm({ service: requestedService, record, onClose, onSaved }: { 
         const details = (d.orgErrors || []).map((x: any) => { const f = fieldLabel(x.field || ""); const m = faText(x.message || ""); return f ? `${f}: ${m}` : m; });
         await alertOutcome({
           icon: ui.icon, title: ui.title, text: faText(d.message || ""), details,
-          simulation: (d.simulationRules || []).map((r: any) => `${r.title}: ${r.value}${r.source === "env" ? " (تنظیمات سرور)" : ""}`),
+          simulation: (d.simulationMissing || []).map((r: any) => `${r.value} — ${r.title}`),
           extra: [d.request?.requestNumber ? `شماره درخواست: ${d.request.requestNumber}` : "", d.devOtp ? `رمز یکبارمصرف (فقط محیط آزمایشی): ${d.devOtp}` : "", d.duplicate ? "این فرم قبلاً ثبت شده بود؛ درخواست تکراری ساخته نشد." : ""].filter(Boolean).join(" · "),
         });
       }
@@ -397,65 +502,79 @@ function RequestForm({ service: requestedService, record, onClose, onSaved }: { 
     } finally { setBusy(false); }
   };
 
+  /** همه خطاها با فرض «تلاش ثبت» (فیلدهای خالی هم) — برای پنجره پیام پیش از ارسال */
+  function collectProblems(): string[] {
+    const keys = Object.keys(errs);
+    // errs با showAll قبلی ساخته شده؛ برای اولین تلاش، فیلدهای خالی را هم دستی بررسی می‌کنیم
+    const required = Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".form-modal [required]"))
+      .filter(el => !String(el.value ?? "").trim())
+      .map(el => (el.closest(".form-field")?.querySelector(".field-caption")?.textContent || "").replace(/\s*\*\s*$/, "").trim())
+      .filter(Boolean)
+      .map(l => `${l}: این فیلد الزامی است`);
+    // خطاهای «الزامی» از روی خود فرم جمع می‌شوند (بالا)؛ اینجا فقط خطاهای قالب و ملاحظات
+    const msgs = keys.filter(k => !/الزامی است$/.test(errs[k])).map(k => `${fieldLabel(k)}: ${errs[k]}`);
+    return Array.from(new Set([...msgs, ...required]));
+  }
+
   const applicantGroup = <RequestSection title="اطلاعات اولیه متقاضی" number="۱" tone="blue">
-    <Input label="کد ملی متقاضی" required hint={NOTE.nationalCode} value={app.nationalCode || ""} onChange={v => setApp("nationalCode", v)} maxLength={10} />
-    {service === "claims" && <DateInput label="تاریخ تولد متقاضی" required pastOnly value={app.birthDate} onChange={v => setApp("birthDate", v)} />}
-    <Input label="شماره تلفن همراه متقاضی" required hint={NOTE.mobile} value={app.mobile || ""} onChange={v => setApp("mobile", v)} maxLength={11} />
-    <SelectInput label="وضعیت ثبت نام متقاضی در سامانه ثنا قوه قضاییه" required hint={NOTE.sana} value={app.sanaRegistered ?? ""} onChange={v => setApp("sanaRegistered", v)} options={opts("sanaStatuses")} />
-    <SelectInput label="سمت متقاضی" required value={app.role || ""} onChange={v => setApp("role", v)} options={opts("applicantRoles").map((o: any) => (service === "action-certificates" && o.value === "principal" ? { ...o, label: `${o.label}¹` } : o))} hint={service === "action-certificates" ? NOTE.principalFoot : undefined} />
-    {service === "claims" && <Input label="کد پستی متقاضی" required hint={NOTE.postal} value={data.postalCode || ""} onChange={v => set("postalCode", v)} maxLength={10} />}
+    <Input label="کد ملی متقاضی" required hint={NOTE.nationalCode} value={app.nationalCode || ""} onChange={v => setApp("nationalCode", v)} maxLength={10} inputMode="numeric" error={er("applicant.nationalCode")} />
+    {service === "claims" && <DateInput label="تاریخ تولد متقاضی" required pastOnly startYearsAgo={30} value={app.birthDate} onChange={onBirthDate} error={er("applicant.birthDate")} />}
+    <Input label="شماره تلفن همراه متقاضی" required hint={NOTE.mobile} value={app.mobile || ""} onChange={v => setApp("mobile", v)} maxLength={11} inputMode="numeric" error={er("applicant.mobile")} />
+    <SelectInput label="وضعیت ثبت نام متقاضی در سامانه ثنا قوه قضاییه" required hint={NOTE.sana} value={app.sanaRegistered ?? ""} onChange={onSana} options={opts("sanaStatuses")} error={er("applicant.sanaRegistered")} />
+    <SelectInput label="سمت متقاضی" required value={app.role || ""} onChange={v => setApp("role", v)} options={opts("applicantRoles").map((o: any) => (service === "action-certificates" && o.value === "principal" ? { ...o, label: `${o.label}¹` } : o))} hint={service === "action-certificates" ? NOTE.principalFoot : undefined} error={er("applicant.role")} />
+    {service === "claims" && <Input label="کد پستی متقاضی" required hint={NOTE.postal} value={data.postalCode || ""} onChange={v => set("postalCode", v)} maxLength={10} inputMode="numeric" error={er("postalCode")} />}
   </RequestSection>;
 
   const docFields = (official: boolean) => <>
     <FileInput label={official ? "تصویر سند رسمی نمایندگی" : "تصویر سند نمایندگی"} required={!existingDocFile} onChange={setFile} hint={existingDocFile ? "سند قبلی ثبت شده است؛ فقط برای جایگزینی، فایل جدید انتخاب کنید." : undefined} />
-    <DateInput label="تاریخ تنظیم سند نمایندگی" required pastOnly value={rep.document?.date || ""} onChange={v => setDoc({ date: v })} />
+    <DateInput label="تاریخ تنظیم سند نمایندگی" required pastOnly value={rep.document?.date || ""} onChange={v => setDoc({ date: v })} error={er("representation.document.date")} />
     <Input label="شناسه سند رسمی نمایندگی" value={rep.document?.officialDocId || ""} onChange={v => setDoc({ officialDocId: v })} />
     <Input label="رمز تصدیق" value={rep.document?.verificationCode || ""} onChange={v => setDoc({ verificationCode: v })} />
   </>;
 
   const representationGroups = <>
     {isLegal && <DocGroup intro={ART.art8} tone="violet">
-      <Input label="شناسه ملی شخص حقوقی" required value={rep.legalNationalId || ""} onChange={v => setRep({ legalNationalId: v })} maxLength={11} />
-      {service === "claims" && <DateInput label="تاریخ تأسیس شخص حقوقی" required pastOnly value={rep.establishmentDate} onChange={v => setRep({ establishmentDate: v })} />}
-      <SelectInput label="نحوه احراز نمایندگی" required hint={NOTE.legalDb} value={rep.verificationMethod || ""} onChange={v => setRep({ verificationMethod: v })} options={opts("representationVerificationMethods")} />
+      <Input label="شناسه ملی شخص حقوقی" required value={rep.legalNationalId || ""} onChange={v => setRep({ legalNationalId: v })} maxLength={11} inputMode="numeric" error={er("representation.legalNationalId")} />
+      {service === "claims" && <DateInput label="تاریخ تأسیس شخص حقوقی" required pastOnly value={rep.establishmentDate} onChange={v => setRep({ establishmentDate: v })} error={er("representation.establishmentDate")} />}
+      <SelectInput label="نحوه احراز نمایندگی" required hint={NOTE.legalDb} value={rep.verificationMethod || ""} onChange={v => setRep({ verificationMethod: v })} options={opts("representationVerificationMethods")} error={er("representation.verificationMethod")} />
     </DocGroup>}
     {isLegal && rep.verificationMethod === "document_upload" && <DocGroup intro={ART.art9} tone="violet">{docFields(false)}</DocGroup>}
     {isNatural && <DocGroup intro={ART.art10} tone="violet">
-      <Input label="کد ملی اصیل" required hint={service === "action-certificates" ? undefined : NOTE.principalAlive} value={rep.principalNationalCode || ""} onChange={v => setRep({ principalNationalCode: v })} maxLength={10} />
-      {service === "claims" && <DateInput label="تاریخ تولد اصیل" required pastOnly value={rep.principalBirthDate} onChange={v => setRep({ principalBirthDate: v })} />}
+      <Input label="کد ملی اصیل" required hint={service === "action-certificates" ? undefined : NOTE.principalAlive} value={rep.principalNationalCode || ""} onChange={v => setRep({ principalNationalCode: v })} maxLength={10} inputMode="numeric" error={er("representation.principalNationalCode")} />
+      {service === "claims" && <DateInput label="تاریخ تولد اصیل" required pastOnly startYearsAgo={30} value={rep.principalBirthDate} onChange={v => setRep({ principalBirthDate: v })} error={er("representation.principalBirthDate")} />}
       {docFields(true)}
     </DocGroup>}
   </>;
   // ماده ۱۲ (بعد از ماده ۱۱ هزینه، مطابق ترتیب سند)
   const expertGroup = needsExpert && <DocGroup intro={ART.art12} tone="teal">
-    <Input label="کد ملی کارشناس امور ثبتی و حقوقی" required hint={NOTE.expert} value={data.expertNationalCode || ""} onChange={v => set("expertNationalCode", v)} maxLength={10} />
+    <Input label="کد ملی کارشناس امور ثبتی و حقوقی" required hint={NOTE.expert} value={data.expertNationalCode || ""} onChange={v => set("expertNationalCode", v)} maxLength={10} inputMode="numeric" error={er("expertNationalCode")} />
   </DocGroup>;
 
   const mapGroups = service === "maps" && <>
     <RequestSection title="اطلاعات مکانی ملک" number="۲" tone="green">
-      <Input label="استان" required value={data.province || ""} onChange={v => set("province", v)} />
-      <Input label="شهرستان" required value={data.county || ""} onChange={v => set("county", v)} />
-      <Input label="شهر/روستا" required value={data.city || ""} onChange={v => set("city", v)} />
+      <Input label="استان" required value={data.province || ""} onChange={v => set("province", v)} error={er("province")} />
+      <Input label="شهرستان" required value={data.county || ""} onChange={v => set("county", v)} error={er("county")} />
+      <Input label="شهر/روستا" required value={data.city || ""} onChange={v => set("city", v)} error={er("city")} />
       <CoordinateMapPicker lat={data.lat} lng={data.lng} onChange={(lat, lng) => setData(d => ({ ...d, lat: String(lat), lng: String(lng) }))} />
       <div className="coordinate-mode wide" role="group" aria-label="نحوه تعیین مختصات"><button type="button" className={coordinateMode === "map" ? "selected" : ""} onClick={() => setCoordinateMode("map")}>انتخاب روی نقشه</button><button type="button" className={coordinateMode === "manual" ? "selected" : ""} onClick={() => setCoordinateMode("manual")}>ورود دستی</button></div>
-      <Input label="عرض جغرافیایی" required type="number" step="any" readOnly={coordinateMode === "map"} value={data.lat ?? ""} onChange={v => set("lat", v)} hint="بین ۲۴ تا ۴۰٫۵" />
-      <Input label="طول جغرافیایی" required type="number" step="any" readOnly={coordinateMode === "map"} value={data.lng ?? ""} onChange={v => set("lng", v)} hint="بین ۴۳٫۵ تا ۶۴" />
-      <Input label="نشانی ملک" required value={data.address || ""} onChange={v => set("address", v)} wide />
-      <Input label="کدپستی" value={data.postalCode || ""} onChange={v => set("postalCode", v)} maxLength={10} />
+      <Input label="عرض جغرافیایی" required type="number" step="any" readOnly={coordinateMode === "map"} value={data.lat ?? ""} onChange={v => set("lat", v)} hint="بین ۲۴ تا ۴۰٫۵" error={er("lat")} />
+      <Input label="طول جغرافیایی" required type="number" step="any" readOnly={coordinateMode === "map"} value={data.lng ?? ""} onChange={v => set("lng", v)} hint="بین ۴۳٫۵ تا ۶۴" error={er("lng")} />
+      <Input label="نشانی ملک" required value={data.address || ""} onChange={v => set("address", v)} wide error={er("address")} />
+      <Input label="کدپستی" value={data.postalCode || ""} onChange={v => set("postalCode", v)} maxLength={10} inputMode="numeric" error={er("postalCode")} />
     </RequestSection>
     <RequestSection title="اطلاعات ملک" number="۳" tone="amber">
-      <SelectInput label="نوع ملک" required value={data.propertyType || ""} onChange={v => set("propertyType", v)} options={opts("propertyTypes")} />
-      <Input label="مساحت تقریبی ملک" required type="number" value={data.approximateArea ?? ""} onChange={v => set("approximateArea", v)} />
-      <SelectInput label="کاربری ملک" required value={data.usage || ""} onChange={v => set("usage", v)} options={opts("propertyUsages")} />
-      <SelectInput label="نوع مالکیت" required value={data.ownershipType || ""} onChange={v => set("ownershipType", v)} options={opts("ownershipTypes")} />
-      <SelectInput label="آیا ملک اعیانی دارد؟" required value={data.hasBuildings ?? ""} onChange={v => set("hasBuildings", v)} options={YES_NO} />
-      <Input label="تعداد منضمات (از قبیل پارکینگ و انباری)" required type="number" value={data.annexCount ?? ""} onChange={v => set("annexCount", v)} hint="عددی از ۰ تا ..." />
+      <SelectInput label="نوع ملک" required value={data.propertyType || ""} onChange={v => set("propertyType", v)} options={opts("propertyTypes")} error={er("propertyType")} />
+      <Input label="مساحت تقریبی ملک" required type="number" value={data.approximateArea ?? ""} onChange={v => set("approximateArea", v)} error={er("approximateArea")} />
+      <SelectInput label="کاربری ملک" required value={data.usage || ""} onChange={v => set("usage", v)} options={opts("propertyUsages")} error={er("usage")} />
+      <SelectInput label="نوع مالکیت" required value={data.ownershipType || ""} onChange={v => set("ownershipType", v)} options={opts("ownershipTypes")} error={er("ownershipType")} />
+      <SelectInput label="آیا ملک اعیانی دارد؟" required value={data.hasBuildings ?? ""} onChange={v => set("hasBuildings", v)} options={YES_NO} error={er("hasBuildings")} />
+      <Input label="تعداد منضمات (از قبیل پارکینگ و انباری)" required type="number" value={data.annexCount ?? ""} onChange={v => set("annexCount", v)} hint="عددی از ۰ تا ..." error={er("annexCount")} />
     </RequestSection>
     <RequestSection title="درخواست اعطای دسترسی اشخاص دیگر به نقشه" number="۴" tone="violet">
-      <SelectInput label="آیا متقاضی درخواست اعطای دسترسی اشخاص دیگر به نقشه را دارد؟" required value={data.grantAccess ?? ""} onChange={v => set("grantAccess", v)} options={YES_NO} />
+      <SelectInput label="آیا متقاضی درخواست اعطای دسترسی اشخاص دیگر به نقشه را دارد؟" required value={data.grantAccess ?? ""} onChange={v => set("grantAccess", v)} options={YES_NO} error={er("grantAccess")} />
     </RequestSection>
     {data.grantAccess === "true" && <DocGroup intro={ART.map7} tone="violet">
-      <Input label="لیست کد ملی و یا شناسه ملی اشخاصی که قرار است به نقشه دسترسی داشته باشد" required wide value={data.accessList || ""} onChange={v => set("accessList", v)} hint="برای اشخاص حقیقی کد ملی و برای اشخاص حقوقی شناسه ملی (چند مورد را با ویرگول جدا کنید)" />
+      <Input label="لیست کد ملی و یا شناسه ملی اشخاصی که قرار است به نقشه دسترسی داشته باشد" required wide value={data.accessList || ""} onChange={v => set("accessList", v)} error={er("accessList")} hint="برای اشخاص حقیقی کد ملی و برای اشخاص حقوقی شناسه ملی (چند مورد را با ویرگول جدا کنید)" />
     </DocGroup>}
   </>;
 
@@ -463,14 +582,14 @@ function RequestForm({ service: requestedService, record, onClose, onSaved }: { 
   // گروه‌ها مطابق جدول ماده ۶ سند درج ادعا: ۲) اطلاع متقاضی از مفاد تبصره ۵ ماده ۱۰ قانون، ۳) نقشه، ۴) اطلاعات کلی ادعا
   const claimGroups = service === "claims" && <>
   <RequestSection title="اطلاع متقاضی از مفاد تبصره ۵ ماده ۱۰ قانون" number="۲" tone="amber">
-    <SelectInput label="اعلام اطلاع متقاضی از مفاد تبصره ۵ ماده ۱۰ قانون" required hint={NOTE.note5} value={data.informedOfNote5 ?? ""} onChange={v => set("informedOfNote5", v)} options={[{ value: "true", label: "مطلع هستم" }, { value: "false", label: "مطلع نیستم" }]} />
+    <SelectInput label="اعلام اطلاع متقاضی از مفاد تبصره ۵ ماده ۱۰ قانون" required hint={NOTE.note5} value={data.informedOfNote5 ?? ""} onChange={onNote5} error={er("informedOfNote5")} options={[{ value: "true", label: "مطلع هستم" }, { value: "false", label: "مطلع نیستم" }]} />
   </RequestSection>
   <RequestSection title="نقشه" number="۳" tone="green" foot={NOTE.mapCodeFoot}>
-    <Input label="کد رهگیری نقشه¹" required hint={NOTE.mapCode} value={data.mapTrackingCode || ""} onChange={v => set("mapTrackingCode", v)} />
+    <Input label="کد رهگیری نقشه¹" required hint={NOTE.mapCode} value={data.mapTrackingCode || ""} onChange={v => set("mapTrackingCode", v)} error={er("mapTrackingCode")} />
   </RequestSection>
   <RequestSection title="اطلاعات کلی ادعا" number="۴" tone="violet">
     <section className="claim-subsection wide">
-      <SelectInput label="نوع ادعا" required value={data.claimType || ""} onChange={v => set("claimType", v)} options={opts("claimTypes")} />
+      <SelectInput label="نوع ادعا" required value={data.claimType || ""} onChange={v => set("claimType", v)} options={opts("claimTypes")} error={er("claimType")} />
       {data.claimType === "easement" && <div className="claim-conditional-block wide"><p className="doc-article">{ART.claim7}</p><div className="form-grid">
         <SelectInput label="آیا مدعی مالک رسمی ملک صاحب حق ارتفاق است؟" required value={data.isOfficialOwnerOfDominant ?? ""} onChange={v => set("isOfficialOwnerOfDominant", v)} options={YES_NO} />
       </div></div>}
@@ -485,43 +604,39 @@ function RequestForm({ service: requestedService, record, onClose, onSaved }: { 
       {data.claimType === "easement" && data.isOfficialOwnerOfDominant === "false" && <div className="claim-conditional-block wide"><p className="doc-article">{ART.claim7n2}</p><div className="form-grid">
         <Input label="کد رهگیری ثبت ادعای مالکیت عین یا منافع یا حق انتفاع ملک صاحب حق" required wide hint={NOTE.dominantCode} value={data.dominantClaimTrackingCode || ""} onChange={v => set("dominantClaimTrackingCode", v)} />
       </div></div>}
-      <div className="claim-fee-block wide"><p className="doc-article">{T.art11}</p>
-        <div className="fee-line"><span>تعرفه خدمت:</span><b>{money(fee)}</b></div>
-        {alreadyPaid ? <p className="field-note">هزینه این درخواست قبلاً دریافت شده است.</p> : base.requirePayment && fee > 0 ? <>
-          <label className="check-line"><input type="checkbox" checked={paid} onChange={e => setPaid(e.target.checked)} /> هزینه علی‌الحساب از متقاضی دریافت شد</label>
-          {paid && <Input label="شناسه پرداخت / شماره رسید (اختیاری)" value={payRef} onChange={setPayRef} />}
-        </> : null}
-        <p className="doc-foot">{T.note11}</p>
-      </div>
     </section>
   </RequestSection>
   </>;
 
   const certGroups = service === "action-certificates" && <>
     <DocGroup title="اطلاعات ادعا" tone="green">
-      <SelectInput label="آیا مدعی فوت شده است؟" required value={data.isClaimantDeceased ?? ""} onChange={v => set("isClaimantDeceased", v)} options={BALI_NO} />
-      <Input label="کد رهگیری درج ادعا" required wide hint={`${NOTE.claimCode1}\n${NOTE.claimCode2}`} value={data.claimTrackingCode || ""} onChange={v => set("claimTrackingCode", v)} />
+      <SelectInput label="آیا مدعی فوت شده است؟" required value={data.isClaimantDeceased ?? ""} onChange={v => set("isClaimantDeceased", v)} options={BALI_NO} error={er("isClaimantDeceased")} />
+      <Input label="کد رهگیری درج ادعا" required wide hint={`${NOTE.claimCode1}\n${NOTE.claimCode2}`} value={data.claimTrackingCode || ""} onChange={v => set("claimTrackingCode", v)} error={er("claimTrackingCode")} />
     </DocGroup>
     {data.isClaimantDeceased === "true" && <DocGroup intro={ART.cert7} tone="amber">
-      <Input label="کد ملی متوفی" required hint={NOTE.heir} value={data.deceasedNationalCode || ""} onChange={v => set("deceasedNationalCode", v)} maxLength={10} />
-      <DateInput label="تاریخ فوت مدعی" required pastOnly hint={NOTE.deathDate} value={data.deathDate} onChange={v => set("deathDate", v)} />
+      <Input label="کد ملی متوفی" required hint={NOTE.heir} value={data.deceasedNationalCode || ""} onChange={v => set("deceasedNationalCode", v)} maxLength={10} inputMode="numeric" error={er("deceasedNationalCode")} />
+      <DateInput label="تاریخ فوت مدعی" required pastOnly hint={NOTE.deathDate} value={data.deathDate} onChange={v => set("deathDate", v)} error={er("deathDate")} />
     </DocGroup>}
   </>;
 
   const surveyorGroup = service === "maps" && <DocGroup title="تخصیص کارشناس نقشه‌بردار" intro={ART.map13} tone="teal">
-    <Input label="کد ملی کارشناس نقشه برداری" required hint={NOTE.surveyor} value={data.surveyorNationalCode || ""} onChange={v => set("surveyorNationalCode", v)} maxLength={10} />
+    <Input label="کد ملی کارشناس نقشه برداری" required hint={NOTE.surveyor} value={data.surveyorNationalCode || ""} onChange={v => set("surveyorNationalCode", v)} maxLength={10} inputMode="numeric" error={er("surveyorNationalCode")} />
   </DocGroup>;
 
+  const tariff = base.tariff || {};
   const feeGroup = <DocGroup intro={T.art11} tone="gray" foot={T.note11}>
-    <div className="fee-line wide"><span>تعرفه خدمت{needsExpert ? " + هزینه بررسی اسناد نمایندگی توسط کارشناس" : ""}:</span><b>{money(fee)}</b></div>
+    <dl className="fee-table wide">
+      <div><dt>{FEE_LABEL[service]}</dt><dd>{money(tariff.amount)}</dd></div>
+      {needsExpert && <div><dt>هزینه بررسی اسناد نمایندگی توسط کارشناس</dt><dd>{money(tariff.expertReviewFee)}</dd></div>}
+    </dl>
     {alreadyPaid ? <p className="field-note wide">هزینه این درخواست قبلاً دریافت شده است.</p> : base.requirePayment && fee > 0 ? <>
-      <label className="check-line wide"><input type="checkbox" checked={paid} onChange={e => setPaid(e.target.checked)} /> هزینه علی‌الحساب از متقاضی دریافت شد</label>
+      <label className="check-line wide"><input type="checkbox" checked={paid} onChange={e => setPaid(e.target.checked)} /> {service === "maps" ? "هزینه از متقاضی به صورت علی‌الحساب دریافت شد" : `${FEE_LABEL[service].replace(" توسط کارگزاری", "")} از متقاضی دریافت شد`}</label>
       {paid && <Input label="شناسه پرداخت / شماره رسید (اختیاری)" value={payRef} onChange={setPayRef} />}
     </> : null}
   </DocGroup>;
 
   return <ModalShell title={`${record ? "ویرایش" : "ثبت"} — ${meta.title}`} onClose={onClose} wide>
-    <form onSubmit={e => { e.preventDefault(); save(true); }}>
+    <form noValidate onSubmit={e => { e.preventDefault(); save(true); }}>
       <div className="doc-stage"><h3>{T.stage1}</h3><p>{T.art6}</p></div>
       {(error || apiErrors.length > 0) && <ErrorBox text={[error, ...apiErrors].filter(Boolean).join(" · ")} />}
       {applicantGroup}
@@ -529,12 +644,12 @@ function RequestForm({ service: requestedService, record, onClose, onSaved }: { 
       {certGroups}
       {mapGroups}
       {representationGroups}
-      {service !== "claims" && feeGroup}
+      {feeGroup}
       {expertGroup}
       {surveyorGroup}
       <div className="form-actions request-form-actions">
         <button type="button" className="secondary" onClick={onClose} disabled={busy}>انصراف</button>
-        <button type="button" className="secondary" disabled={busy} onClick={e => { const f = (e.currentTarget.form as HTMLFormElement); if (f.reportValidity()) save(false); }}>ذخیره پیش‌نویس</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => save(false)}>ذخیره پیش‌نویس</button>
         <button className="primary" disabled={busy}>{busy ? "در حال ارسال به سازمان…" : "ثبت و ارسال به سازمان"}</button>
         {/* <p className="field-note send-note">با «ثبت و ارسال به سازمان»، درخواست ثبت می‌شود و همان لحظه پاسخ سازمان (تأیید یا علت بازگشت) نمایش داده می‌شود. کلیک دوباره، درخواست تکراری نمی‌سازد.</p> */}
       </div>
@@ -543,9 +658,9 @@ function RequestForm({ service: requestedService, record, onClose, onSaved }: { 
 }
 
 // ================= اطلاعات پایه (سه سند الزامات) =================
-function BaseInfoWorkspace({ refreshKey, canWrite }: { refreshKey: number; canWrite: boolean }) {
+function BaseInfoWorkspace({ refreshKey, canWrite, category }: { refreshKey: number; canWrite: boolean; category: string; onCategory?: (key: string) => void }) {
   const [cats, setCats] = useState<any[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [tick, setTick] = useState(0);
-  const [active, setActive] = useState<string>(""); const [newLabel, setNewLabel] = useState("");
+  const active = category; const [newLabel, setNewLabel] = useState(""); // دسته از زیرمنوی «اطلاعات پایه» در منوی کناری انتخاب می‌شود
   useEffect(() => { let live = true; setLoading(true); api<any>("/api/base-info").then(d => { if (!live) return; setCats(d.categories || []); setError(""); }).catch(e => live && setError(msgOf(e))).finally(() => live && setLoading(false)); return () => { live = false; }; }, [refreshKey, tick]);
   const cat = cats.find(c => c.key === active) || cats[0];
   const isSana = cat?.key === "sanaStatuses";
@@ -567,15 +682,16 @@ function BaseInfoWorkspace({ refreshKey, canWrite }: { refreshKey: number; canWr
   ];
   return <><section className="welcome"><div><div className="eyebrow"><span /> اسناد الزامات</div><h1>اطلاعات پایه</h1><p>اطلاعات پایه: لیستی از گزینه‌ها که باید کارگزاری از سازمان به عنوان مقادیر ممکن به عنوان یک قلم اطلاعاتی دریافت نماید. گزینه‌های همه فرم‌ها از همین‌جا خوانده می‌شود؛ مقادیر پیش‌فرض طبق اسناد الزامات است.</p></div></section>
     {error ? <ErrorBox text={error} /> : loading && !cats.length ? <Loading /> : <section className="records baseinfo">
-      <div className="baseinfo-layout">
-        <nav className="baseinfo-cats">{cats.map(c => <button key={c.key} className={c.key === cat?.key ? "selected" : ""} onClick={() => setActive(c.key)}><b>{c.title}</b><small>{new Intl.NumberFormat("fa-IR").format(c.items.filter((i: any) => i.isActive).length)} گزینه</small></button>)}</nav>
+      <div className="baseinfo-layout single">
         {cat && <div className="baseinfo-items">
           <div className="records-head"><div><h2>{cat.title}</h2><p>{(cat.refs || []).join("، ")}</p></div></div>
           {isSana && <p className="field-note">سازمان فقط گزینه‌هایی با معنای «ثبت نام کرده» را می‌پذیرد (گزینه جدیدی که اضافه شود به معنای «ثبت نام نکرده» است)؛ با انتخاب گزینه «ثبت نام نکرده» در فرم، درخواست با علت «متقاضی باید در سامانه ثنا ثبت نام کرده باشد.» بازگشت داده می‌شود.</p>}
-          <ResponsiveTable rows={activeItems} rowKey={(i: any) => i.id} emptyText="گزینه‌ای ثبت نشده است." columns={columns} />
-          {canWrite && <form className="baseinfo-add" onSubmit={add}>
-            <input value={newLabel} onChange={e => setNewLabel(e.target.value)} placeholder={`گزینه جدید برای «${cat.title}»`} maxLength={200} />            <button className="primary" disabled={!newLabel.trim()}><Plus size={16} /> افزودن</button>
+          {/* افزودن: هر گزینه اطلاعات پایه یک فیلد (عنوان) دارد، پس ورودی بالای جدول است */}
+          {canWrite && <form className="baseinfo-add baseinfo-add-top" onSubmit={add}>
+            <input value={newLabel} onChange={e => setNewLabel(e.target.value)} placeholder={`گزینه جدید برای «${cat.title}»`} maxLength={200} aria-label={`گزینه جدید برای «${cat.title}»`} />
+            <button className="primary" disabled={!newLabel.trim()}><Plus size={16} /> افزودن</button>
           </form>}
+          <ResponsiveTable rows={activeItems} rowKey={(i: any) => i.id} emptyText="گزینه‌ای ثبت نشده است." columns={columns} />
           {canWrite && removedItems.length > 0 && <div className="baseinfo-removed"><b>حذف‌شده‌ها (پیش‌فرض سند)</b>{removedItems.map((i: any) => <span key={i.id} className="sim-chip">{i.label}<button title="بازگردانی" onClick={() => restore(i)}><RefreshCw size={13} /></button></span>)}</div>}
           {!canWrite && <p className="muted">فقط مدیر سامانه می‌تواند گزینه‌ها را اضافه، ویرایش یا حذف کند.</p>}
         </div>}
@@ -584,66 +700,78 @@ function BaseInfoWorkspace({ refreshKey, canWrite }: { refreshKey: number; canWr
 }
 // ================= شبیه‌ساز سازمان ثبت =================
 function SimulatorWorkspace({ refreshKey, canWrite: canEdit }: { refreshKey: number; canWrite: boolean }) {
-  const [data, setData] = useState<any>(null); const [error, setError] = useState(""); const [tick, setTick] = useState(0); const [values, setValues] = useState<Record<string, string>>({});
+  const [data, setData] = useState<any>(null); const [error, setError] = useState(""); const [tick, setTick] = useState(0);
+  const [mode, setMode] = useState<"single" | "multi">("single");
+  const [kind, setKind] = useState(""); const [value, setValue] = useState(""); const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false); const [touched, setTouched] = useState(false);
   useEffect(() => { let live = true; api<any>("/api/simulator").then(d => live && (setData(d), setError(""))).catch(e => live && setError(msgOf(e))); return () => { live = false; }; }, [refreshKey, tick]);
-  const add = async (kind: string) => { try { const d = await api<any>("/api/simulator/rules", json("POST", { kind, value: asciiDigits(values[kind] || "") })); alertSuccess(d.message); setValues(v => ({ ...v, [kind]: "" })); setTick(x => x + 1); } catch (e: any) { alertError(msgOf(e), errorFields(e)); } };
-  // یک کد ملی → همه سناریوهای کد ملی (یا سناریوهای تیک‌خورده)
-  const [bulkCode, setBulkCode] = useState(""); const [bulkKinds, setBulkKinds] = useState<string[] | null>(null); const [bulkBusy, setBulkBusy] = useState(false);
-  const ncKinds: any[] = (data?.kinds || []).filter((k: any) => (data?.nationalCodeKinds || []).includes(k.kind));
-  const chosen = bulkKinds ?? ncKinds.map(k => k.kind);
-  const toggleKind = (kind: string) => setBulkKinds(chosen.includes(kind) ? chosen.filter(k => k !== kind) : [...chosen, kind]);
-  const addBulk = async (e: FormEvent) => {
-    e.preventDefault(); setBulkBusy(true);
+  const kinds: any[] = data?.kinds || [];
+  const def = kinds.find(k => k.kind === kind);
+  const fa = (n: number) => new Intl.NumberFormat("fa-IR").format(n);
+  // اعتبارسنجی همان لحظه، متناسب با نوع مقدار سناریو
+  const errorFor = (k: any, v: string) => !k || !v.trim() ? "" : k.valueType === "mobile" ? mobileError(v) : k.valueType === "postalCode" ? postalCodeError(v) : k.valueType === "personId" ? personIdError(v) : nationalCodeError(v);
+  const singleError = errorFor(def, value);
+  // حالت چند سناریو: سناریوهایی که قالب مقدار با آن‌ها نمی‌خواند غیرفعال می‌شوند
+  const fits = (k: any) => !value.trim() || !errorFor(k, value);
+  const multiKinds = picked.filter(k => fits(kinds.find(x => x.kind === k)));
+  const multiError = mode === "multi" && value.trim() && !kinds.some(k => fits(k)) ? "این مقدار با قالب هیچ سناریویی (کد ملی، شماره همراه، کد پستی) سازگار نیست" : "";
+  const togglePick = (k: string) => setPicked(p => p.includes(k) ? p.filter(x => x !== k) : [...p, k]);
+  const add = async (e: FormEvent) => {
+    e.preventDefault(); setTouched(true);
+    const v = asciiDigits(value.trim());
+    if (mode === "single") {
+      if (!def) { alertError("سناریو را انتخاب کنید"); return; }
+      if (!v) { alertError(`${def.input} را وارد کنید`); return; }
+      if (singleError) { alertError(singleError); return; }
+    } else {
+      if (!v) { alertError("مقدار را وارد کنید"); return; }
+      if (multiError) { alertError(multiError); return; }
+      if (!multiKinds.length) { alertError("حداقل یک سناریو را تیک بزنید"); return; }
+    }
+    setBusy(true);
     try {
-      const d = await api<any>("/api/simulator/rules/bulk", json("POST", { value: asciiDigits(bulkCode.trim()), kinds: chosen }));
-      alertSuccess(d.message); setBulkCode(""); setTick(x => x + 1);
-    } catch (err: any) { alertError(msgOf(err), errorFields(err)); } finally { setBulkBusy(false); }
+      const d = mode === "single" ? await api<any>("/api/simulator/rules", json("POST", { kind, value: v })) : await api<any>("/api/simulator/rules/bulk", json("POST", { value: v, kinds: multiKinds }));
+      alertSuccess(d.message); setValue(""); setTouched(false); setTick(x => x + 1);
+    } catch (err: any) { alertError(msgOf(err), errorFields(err).filter((m: string) => !m.endsWith(msgOf(err)))); } finally { setBusy(false); }
   };
-  // حذف یک مقدار از همه سناریوها → پاسخ سازمان برای آن دوباره مثبت
-  const [clearCode, setClearCode] = useState(""); const [clearBusy, setClearBusy] = useState(false);
-  const removeEverywhere = async (e: FormEvent) => {
-    e.preventDefault(); const value = asciiDigits(clearCode.trim()); if (!value) return;
-    if (!await confirmAction(`«${value}» از همه سناریوها حذف شود؟ (پاسخ سازمان برای آن مثبت می‌شود)`, "بله، حذف شود")) return;
-    setClearBusy(true);
-    try { const d = await api<any>("/api/simulator/rules/bulk-remove", json("POST", { value })); alertSuccess(d.message); setClearCode(""); setTick(x => x + 1); }
-    catch (err: any) { alertError(msgOf(err), errorFields(err)); } finally { setClearBusy(false); }
+  const remove = async (r: any) => {
+    if (!await confirmAction(`«${r.value}» از سناریوی «${r.title}» حذف شود؟ پس از حذف، پاسخ سازمان برای آن منفی است.`, "بله، حذف شود")) return;
+    try { const d = await api<any>(`/api/simulator/rules/${r.id}`, json("DELETE")); alertSuccess(d.message); setTick(x => x + 1); } catch (e: any) { alertError(msgOf(e), errorFields(e)); }
   };
-  const remove = async (id: number, value: string) => { if (!await confirmAction(`سناریوی «${value}» حذف شود؟`, "بله، حذف شود")) return; try { const d = await api<any>(`/api/simulator/rules/${id}`, json("DELETE")); alertSuccess(d.message); setTick(x => x + 1); } catch (e: any) { alertError(msgOf(e), errorFields(e)); } };
-  return <><section className="welcome"><div><div className="eyebrow"><span /> محیط آزمایشی</div><h1>شبیه‌ساز سازمان ثبت</h1><p>استعلام‌های سازمان (ثبت احوال، شاهکار، ثنا، املاک و اسکان و…) در این محیط شبیه‌سازی می‌شوند. پاسخ پیش‌فرض همه استعلام‌ها «تأیید» است. هر کد ملی / شماره / کد پستی که اینجا اضافه کنید، پاسخ <b>منفی</b> می‌گیرد و هنگام «ثبت و ارسال به سازمان» درخواست با همان پیام سند بازگشت داده می‌شود.</p></div></section>
-    {error ? <ErrorBox text={error} /> : !data ? <Loading /> : <>
+  const rows = kinds.flatMap((k: any) => [
+    ...k.envValues.map((v: string) => ({ key: `env-${k.kind}-${v}`, value: v, title: k.title, env: true })),
+    ...k.rules.map((r: any) => ({ key: `r-${r.id}`, id: r.id, value: r.value, title: k.title, createdAt: r.createdAt })),
+  ]);
+  const columns: ResponsiveTableColumn<any>[] = [
+    { label: "مقدار", render: r => <b dir="ltr">{r.value}</b> },
+    { label: "ثبت‌شده در سازمان (پاسخ مثبت)", render: r => <span className="sim-positive">{r.title}</span> },
+    { label: "تاریخ ثبت", render: r => r.env ? "تنظیمات سرور" : dateLabel(r.createdAt) },
+    { label: "عملیات", render: r => r.env || !canEdit ? "—" : <button className="icon-btn danger-icon" title="حذف" onClick={() => remove(r)}><Trash2 size={16} /></button> },
+  ];
+  return <><section className="welcome"><div><div className="eyebrow"><span /> محیط آزمایشی</div><h1>شبیه‌ساز سازمان ثبت</h1><p>شبیه‌ساز نقش پایگاه‌های اطلاعاتی سازمان را دارد. هر کد ملی، شماره همراه یا کد پستی که اینجا ثبت شود، پاسخ استعلام سازمان برای آن <b>مثبت</b> است. مقداری که ثبت نشده باشد، پاسخ <b>منفی</b> می‌گیرد و درخواست با پیام سند بازگشت داده می‌شود.</p></div></section>
+    {error ? <ErrorBox text={error} /> : !data ? <Loading /> : <section className="records sim-simple">
       {data.mode !== "mock" && <ErrorBox text="درگاه سازمان در حالت واقعی است؛ شبیه‌ساز غیرفعال است." />}
-      {data.mode === "mock" && <div className="sim-warning">
-        <b>پیش‌فرض همه پاسخ‌های سازمان مثبت است؛ برای پاسخ مثبت هیچ کاری لازم نیست.</b>
-        <span>هر مقداری که در این صفحه اضافه شود، پاسخ <b>منفی</b> می‌گیرد و درخواست با آن مقدار از سازمان «بازگشت» می‌خورد. فقط برای آزمایش بازگشت درخواست مقدار اضافه کنید.</span>
-        <span>کد رهگیری نقشه در حالت آزمایشی: <code dir="ltr">MAP-&lt;کد ملی متقاضی&gt;</code> (مثلاً <code dir="ltr">MAP-0012345679</code>) یا کد رهگیری یک نقشه تکمیل‌شده در همین سامانه.</span>
-      </div>}
-      {canEdit && data.mode === "mock" && <section className="sim-bulk">
-        <h3>حذف یک مقدار از همه سناریوها (بازگشت به پاسخ مثبت)</h3>
-        <p className="field-note">کد ملی، شماره تلفن همراه یا کد پستی را وارد کنید تا از همه سناریوها حذف شود.</p>
-        <form className="baseinfo-add" onSubmit={removeEverywhere}>
-          <input value={clearCode} onChange={e => setClearCode(e.target.value)} placeholder="کد ملی / شماره تلفن همراه / کد پستی" maxLength={20} inputMode="numeric" />
-          <button className="secondary" disabled={clearBusy || !clearCode.trim()}><X size={16} /> {clearBusy ? "در حال حذف…" : "حذف از همه سناریوها"}</button>
-        </form>
-      </section>}
-      {canEdit && data.mode === "mock" && ncKinds.length > 0 && <section className="sim-bulk">
-        <h3>افزودن یک کد ملی به همه سناریوها (پاسخ منفی)</h3>
-        <p className="field-note">کد ملی را یک بار وارد کنید؛ در همه سناریوهای تیک‌خورده ثبت می‌شود و سازمان برای آن پاسخ <b>منفی</b> می‌دهد.</p>
-        <form className="baseinfo-add" onSubmit={addBulk}>
-          <input value={bulkCode} onChange={e => setBulkCode(e.target.value)} placeholder="کد ملی" maxLength={10} inputMode="numeric" />
-          <button className="primary" disabled={bulkBusy || !bulkCode.trim() || chosen.length === 0}><Plus size={16} /> {bulkBusy ? "در حال افزودن…" : `افزودن به ${new Intl.NumberFormat("fa-IR").format(chosen.length)} سناریوی منفی`}</button>
-        </form>
-        <div className="sim-bulk-kinds">{ncKinds.map(k => <label key={k.kind} className="check-line"><input type="checkbox" checked={chosen.includes(k.kind)} onChange={() => toggleKind(k.kind)} /> {k.title}</label>)}</div>
-      </section>}
-      <div className="sim-steps"><div><b>۱</b><span>سناریو را انتخاب و مقدار را وارد کنید (مثلاً کد ملی متقاضی).</span></div><div><b>۲</b><span>در فرم خدمت، همان مقدار را وارد و «ثبت و ارسال به سازمان» را بزنید.</span></div><div><b>۳</b><span>درخواست ثبت می‌شود و همان لحظه «علت بازگشت» سازمان نمایش داده می‌شود.</span></div></div>
-      <div className="sim-grid">{data.kinds.map((k: any) => <article key={k.kind} className="sim-card">
-        <h3>{k.title}</h3>
-        <p className="sim-msg">پیام سازمان: «{k.effect}»</p>
-        {k.hint && <p className="field-note">{k.hint}</p>}
-        <div className="sim-values">{[...k.envValues.map((v: string) => ({ value: v, env: true })), ...k.rules].map((r: any) => <span key={`${r.env ? "e" : r.id}-${r.value}`} className="sim-chip">{r.value}{r.env ? <small>(تنظیمات سرور)</small> : canEdit && <button title="حذف" onClick={() => remove(r.id, r.value)}><X size={13} /></button>}</span>)}{k.envValues.length + k.rules.length === 0 && <span className="muted">هنوز موردی ثبت نشده — همه پاسخ‌ها مثبت است.</span>}</div>
-        {k.envValues.length + k.rules.length > 0 && <p className="sim-neg-note">مقادیر بالا پاسخ منفی می‌گیرند.</p>}
-        {canEdit && data.mode === "mock" && <form className="baseinfo-add" onSubmit={e => { e.preventDefault(); add(k.kind); }}><input value={values[k.kind] || ""} onChange={e => setValues(v => ({ ...v, [k.kind]: e.target.value }))} placeholder={k.input} maxLength={20} /><button className="primary" disabled={!values[k.kind]}><Plus size={16} /> افزودن</button></form>}
-      </article>)}</div>
-    </>}</>;
+      {canEdit && data.mode === "mock" && <form className="sim-add" onSubmit={add} noValidate>
+        <div className="sim-mode wide" role="tablist" aria-label="نحوه ثبت">
+          <button type="button" role="tab" aria-selected={mode === "single"} className={mode === "single" ? "selected" : ""} onClick={() => setMode("single")}>ثبت در یک سناریو</button>
+          <button type="button" role="tab" aria-selected={mode === "multi"} className={mode === "multi" ? "selected" : ""} onClick={() => setMode("multi")}>ثبت یک مقدار در چند سناریو</button>
+        </div>
+        {mode === "single" ? <>
+          <SelectInput label="سناریو" required value={kind} onChange={v => setKind(v)} options={kinds.map(k => ({ value: k.kind, label: k.title }))} hint={def ? `اگر ثبت نشود، پاسخ سازمان: «${def.effect}»` : undefined} />
+          <Input label={def ? def.input : "مقدار"} required value={value} onChange={v => { setValue(v); setTouched(true); }} maxLength={11} inputMode="numeric" placeholder={def ? def.input : "ابتدا سناریو را انتخاب کنید"} error={touched ? singleError : ""} />
+        </> : <>
+          <Input label="کد ملی / شماره تلفن همراه / کد پستی" required wide value={value} onChange={v => { setValue(v); setTouched(true); }} maxLength={11} inputMode="numeric" error={touched ? multiError : ""} hint="سپس سناریوهایی را که این مقدار باید در آن‌ها ثبت شود تیک بزنید." />
+          <div className="sim-kind-list wide">
+            <div className="sim-kind-tools"><b>سناریوها</b><button type="button" className="secondary compact" onClick={() => setPicked(kinds.filter(k => fits(k)).map(k => k.kind))}>انتخاب همه موارد سازگار</button><button type="button" className="secondary compact" onClick={() => setPicked([])}>هیچ‌کدام</button></div>
+            {kinds.map(k => { const ok = fits(k); return <label key={k.kind} className={`check-line ${ok ? "" : "disabled"}`} title={ok ? "" : errorFor(k, value)}><input type="checkbox" disabled={!ok} checked={ok && picked.includes(k.kind)} onChange={() => togglePick(k.kind)} /> {k.title}{!ok && <small> — {k.input}</small>}</label>; })}
+          </div>
+        </>}
+        <div className="sim-add-actions wide"><button className="primary" disabled={busy || !value.trim() || (mode === "single" ? (!kind || Boolean(singleError)) : (!multiKinds.length || Boolean(multiError)))}><Plus size={16} /> {busy ? "در حال ثبت…" : mode === "multi" && multiKinds.length ? `ثبت در ${fa(multiKinds.length)} سناریو` : "افزودن"}</button></div>
+      </form>}
+      <div className="records-head"><div><h2>مقادیر ثبت‌شده</h2><p>{rows.length ? `${fa(rows.length)} مورد — پاسخ سازمان برای این مقادیر مثبت است` : "هنوز مقداری ثبت نشده است؛ پاسخ همه استعلام‌ها منفی است."}</p></div></div>
+      {rows.length > 0 && <ResponsiveTable rows={rows} rowKey={(r: any) => r.key} columns={columns} />}
+      <p className="field-note sim-map-hint">کد رهگیری نقشه و کد رهگیری ادعا در حالت آزمایشی: هر کدی وارد شود معتبر و متعلق به مدعی همان درخواست در نظر گرفته می‌شود.</p>
+    </section>}</>;
 }
 
 // ================= مستندات داخل سامانه =================
@@ -714,8 +842,8 @@ function RecordModal({record,service,role,onClose,onEdit,onChanged,toast,refresh
  const doSimple=async(kind:string)=>{if(kind==="edit"){onEdit();return}if(kind==="resend"){await act("/consent/resend");return}if(kind==="submit"){await act("/submit");return}if(kind==="finalize"){await act("/finalize");return}setAction(kind)};
  return <ModalShell title={`پرونده ${data.requestNumber||`#${data.id}`}`} onClose={onClose} wide><div className="record-detail"><div className="detail-status"><span className={`status ${data.status==="completed"?"green":"amber"}`}><i/>{data.statusLabel||label(data.status)}</span><span>{data.serviceLabel||service.title}</span></div>{err&&<ErrorBox text={err}/>}<div className="detail-grid">{[["شماره درخواست",data.requestNumber],["کد رهگیری",data.trackingCode],["کد ملی متقاضی",data.applicantNationalCode],["موبایل متقاضی",data.applicantMobile],["نوع درخواست",data.stage1?.claimType?label(data.stage1.claimType):service.singular],["تاریخ ثبت",dateLabel(data.createdAt)],["هزینه خدمت",money(data.feeAmount)],["هزینه کارشناس",money(data.expertFeeAmount)],["پرداخت‌شده",money(data.paidAmount)],["مانده قابل پرداخت",money(data.dueAmount)],["شماره رهگیری نقشه",data.mapTrackingCode],["شماره رهگیری ادعا",data.claimTrackingCode]].map(([k,v])=><div key={k}><small>{k}</small><b>{v||"—"}</b></div>)}</div>
  {data.validationErrors?.length>0&&<div className="error-box"><b>موارد اصلاحی اعلام‌شده توسط سازمان</b>{data.validationErrors.map((x:any,i:number)=><p key={i}><b>{fieldLabel(x.field||"")}</b>{x.field?": ":""}{faText(x.message)}</p>)}</div>}
- {data.orgData?.map&&<section className="detail-section"><h3>اطلاعات نقشه مرتبط</h3><pre>{faJson(data.orgData.map)}</pre></section>}{data.orgData?.claim&&<section className="detail-section"><h3>اطلاعات ادعای مرتبط</h3><pre>{faJson(data.orgData.claim)}</pre></section>}
- {data.survey?.descriptiveInfo&&<section className="detail-section"><h3>اطلاعات توصیفی نقشه</h3><pre>{faJson(data.survey.descriptiveInfo)}</pre></section>}
+ {data.orgData?.map&&<section className="detail-section"><h3>اطلاعات نقشه مرتبط</h3><InfoList data={data.orgData.map} labels={{trackingCode:"کد رهگیری نقشه",registeredAt:"تاریخ ثبت نقشه"}}/></section>}{data.orgData?.claim&&<section className="detail-section"><h3>اطلاعات ادعای مرتبط</h3><InfoList data={data.orgData.claim} labels={{trackingCode:"کد رهگیری درج ادعا",registeredAt:"تاریخ درج ادعا"}}/></section>}
+ {data.survey?.descriptiveInfo&&<section className="detail-section"><h3>اطلاعات توصیفی نقشه</h3><InfoList data={data.survey.descriptiveInfo}/></section>}
  {data.files?.length>0&&<section className="detail-section"><h3>پیوست‌ها</h3><div className="file-list">{data.files.map((f:any)=><button key={f.id} className="secondary" onClick={async()=>{try{const s=getSession();const headers:Record<string,string>={};if(s?.token)headers.Authorization=`Bearer ${s.token}`;if(s?.sessionToken)headers["x-session-token"]=s.sessionToken;const res=await fetch(`${getApiBase()}/api/files/${f.id}`,{headers,credentials:"include"});if(!res.ok)throw new Error("دریافت فایل انجام نشد");const blob=await res.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=f.originalName||`file-${f.id}`;a.click();URL.revokeObjectURL(url)}catch(e:any){setErr(msgOf(e))}}}><FileText size={16}/>{f.originalName||`${label(f.kind)} #${f.id}`}</button>)}</div></section>}
  <section className="detail-section"><h3>تاریخچه پرونده</h3>{data.events?.length?<div className="timeline">{data.events.map((ev:any)=><div key={ev.id}><i/><b>{label(ev.action)}</b><span>{ev.note||""}</span><small>{dateLabel(ev.createdAt)} · {ev.actor?.fullName||"سامانه"}{ev.actor?.role?` (${roleLabels[ev.actor.role]||ev.actor.role})`:""}</small></div>)}</div>:<p className="muted">رویدادی ثبت نشده است.</p>}</section>
  <section className="detail-section"><h3>پرداخت‌ها</h3>{data.payments?.length?<ResponsiveTable<any> rows={data.payments} rowKey={p=>p.id} columns={[{label:"نوع",render:p=>label(p.type)},{label:"مبلغ",render:p=>money(p.amount)},{label:"وضعیت",render:p=>label(p.status)},{label:"شناسه",render:p=>p.reference||"—"},{label:"تاریخ",render:p=>dateLabel(p.createdAt)}]}/>:<p className="muted">پرداختی ثبت نشده است.</p>}</section>
@@ -858,26 +986,46 @@ function UsersWorkspace({refreshKey,toast}:{refreshKey:number;toast:(s:string)=>
   const totalPages=Math.max(1,pagination.totalPages||Math.ceil((pagination.total||0)/(pagination.pageSize||20)));
    return <><section className="welcome"><div><div className="eyebrow"><span/> مدیریت دسترسی</div><h1>مدیریت کاربران</h1><p>ساخت حساب، ویرایش اطلاعات، فعال‌سازی، بازنشانی رمز و حذف نرم کاربر.</p></div><button className="primary" onClick={()=>setModal(null)}><Plus size={17}/> ایجاد کاربر</button></section><section className="records"><div className="records-head"><div><h2>کاربران سامانه</h2><p>{new Intl.NumberFormat("fa-IR").format(pagination.total||0)} کاربر</p></div><label className="search"><Search size={16}/><input value={search} onChange={e=>{setPage(1);setSearch(e.target.value)}} placeholder="نام، کد ملی، موبایل یا ایمیل"/></label></div>{error&&<ErrorBox text={error}/>}<ResponsiveTable rows={rows} rowKey={u=>u.id} columns={[{label:"کاربر",render:u=><b>{u.fullName||`${u.firstName} ${u.lastName}`}</b>},{label:"کد ملی",render:u=>u.nationalCode},{label:"موبایل",render:u=>u.phone},{label:"ایمیل",render:u=>u.email||"—"},{label:"نقش",render:u=>roleLabels[u.role]||u.role},{label:"وضعیت",render:u=><span className={`status ${u.accountStatus==="active"?"green":"rose"}`}><i/>{label(u.accountStatus)}</span>},{label:"مدیریت",render:u=><div className="row-actions"><button className="icon-btn" title="ویرایش" onClick={()=>setModal(u)}><Pencil size={16}/></button><button className="icon-btn" title="تغییر وضعیت" onClick={()=>action(u,"status")}><RefreshCw size={16}/></button><button className="icon-btn" title="بازنشانی رمز" onClick={()=>action(u,"password")}><KeyRound size={16}/></button><button className="icon-btn danger-icon" title="حذف" onClick={()=>action(u,"delete")}><Trash2 size={16}/></button></div>}]} /><Pagination page={page} pages={totalPages} total={pagination.total||0} onChange={setPage}/></section>{modal!==false&&<UserForm user={modal||undefined} roles={roles} onClose={()=>setModal(false)} onSave={save}/>}{resetUser&&<PasswordResetForm user={resetUser} onClose={()=>setResetUser(null)} onSave={saveReset}/>}</>;
 }
-function UserForm({user,roles,onClose,onSave}:{user?:User;roles:any[];onClose:()=>void;onSave:(d:any)=>Promise<void>}){const [v,setV]=useState<any>(user||{});const [error,setError]=useState("");const [busy,setBusy]=useState(false);const set=(k:string,x:any)=>{setV((o:any)=>({...o,[k]:x}));setError("")};const submit=async(e:FormEvent)=>{e.preventDefault();setError("");setBusy(true);try{const body=clean({...v,birthDate:toGregorianDate(v.birthDate)});delete body.id;delete body.fullName;delete body.accountStatus;await onSave(body)}catch(err:any){setError([msgOf(err),...errorFields(err)].join(" · "))}finally{setBusy(false)}};return <ModalShell title={user?"ویرایش حساب کاربری":"ایجاد حساب کاربری"} onClose={onClose}><form onSubmit={submit}>{error&&<ErrorBox text={error}/>}<div className="form-grid"><Input label="نام" required value={v.firstName||""} onChange={x=>set("firstName",x)}/><Input label="نام خانوادگی" required value={v.lastName||""} onChange={x=>set("lastName",x)}/><Input label="کد ملی" required value={v.nationalCode||""} onChange={x=>set("nationalCode",x)} maxLength={10}/><Input label="شماره همراه" required value={v.phone||""} onChange={x=>set("phone",x)} maxLength={11}/><Input label="ایمیل" type="email" value={v.email||""} onChange={x=>set("email",x)}/><DateInput label="تاریخ تولد" value={v.birthDate} onChange={x=>set("birthDate",x)}/><SelectInput label="نقش کاربر" required value={v.role||""} onChange={x=>set("role",x)} options={roles.map(r=>({value:r.value,label:r.label}))}/>{!user&&<Input label="رمز موقت (اختیاری، حداقل ۸ نویسه)" type="password" value={v.password||""} onChange={x=>set("password",x)}/>}</div><div className="form-actions"><button type="button" className="secondary" onClick={onClose} disabled={busy}>انصراف</button><button className="primary" disabled={busy}>{busy?"در حال ذخیره…":"ذخیره کاربر"}</button></div></form></ModalShell>}
+function UserForm({user,roles,onClose,onSave}:{user?:User;roles:any[];onClose:()=>void;onSave:(d:any)=>Promise<void>}){const [v,setV]=useState<any>(user||{});const [error,setError]=useState("");const [busy,setBusy]=useState(false);const set=(k:string,x:any)=>{setV((o:any)=>({...o,[k]:x}));setError("")};const submit=async(e:FormEvent)=>{e.preventDefault();setError("");setBusy(true);try{const body=clean({...v,birthDate:toGregorianDate(v.birthDate)});delete body.id;delete body.fullName;delete body.accountStatus;await onSave(body)}catch(err:any){setError([msgOf(err),...errorFields(err)].join(" · "))}finally{setBusy(false)}};return <ModalShell title={user?"ویرایش حساب کاربری":"ایجاد حساب کاربری"} onClose={onClose}><form onSubmit={submit}>{error&&<ErrorBox text={error}/>}<div className="form-grid"><Input label="نام" required value={v.firstName||""} onChange={x=>set("firstName",x)}/><Input label="نام خانوادگی" required value={v.lastName||""} onChange={x=>set("lastName",x)}/><Input label="کد ملی" required value={v.nationalCode||""} onChange={x=>set("nationalCode",x)} maxLength={10}/><Input label="شماره همراه" required value={v.phone||""} onChange={x=>set("phone",x)} maxLength={11}/><Input label="ایمیل" type="email" value={v.email||""} onChange={x=>set("email",x)}/><DateInput label="تاریخ تولد" value={v.birthDate} onChange={x=>set("birthDate",x)}/><SelectInput label="نقش کاربر" required value={v.role||""} onChange={x=>set("role",x)} options={roles.map(r=>({value:r.value,label:r.label}))}/>{!user&&<Input label="رمز عبور (حداقل ۸ نویسه)" required type="password" value={v.password||""} onChange={x=>set("password",x)} hint="کاربر با همین رمز وارد می‌شود و در اولین ورود آن را تغییر می‌دهد. رمز نباید شامل کد ملی یا شماره همراه باشد."/>}</div><div className="form-actions"><button type="button" className="secondary" onClick={onClose} disabled={busy}>انصراف</button><button className="primary" disabled={busy}>{busy?"در حال ذخیره…":"ذخیره کاربر"}</button></div></form></ModalShell>}
 function PasswordResetForm({user,onClose,onSave}:{user:User;onClose:()=>void;onSave:(password:string)=>Promise<void>}){const [password,setPassword]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(false);const submit=async(e:FormEvent)=>{e.preventDefault();setError("");if(password.length<8){setError("رمز باید حداقل ۸ کاراکتر باشد.");return}setBusy(true);try{await onSave(password)}catch(err:any){setError([msgOf(err),...errorFields(err)].join(" · "))}finally{setBusy(false)}};return <ModalShell title={`بازنشانی رمز عبور ${user.fullName||user.firstName}`} onClose={onClose}><form onSubmit={submit}>{error&&<ErrorBox text={error}/>}<Input label="رمز موقت جدید (حداقل ۸ کاراکتر)" type="password" required value={password} onChange={value=>{setPassword(value);setError("")}}/><div className="form-actions"><button type="button" className="secondary" onClick={onClose} disabled={busy}>انصراف</button><button className="primary" disabled={busy}>{busy?"در حال ذخیره…":"ثبت رمز جدید"}</button></div></form></ModalShell>}
 
 function TariffsWorkspace({refreshKey,toast}:{refreshKey:number;toast:(s:string)=>void}) {
-  const [items,setItems]=useState<any[]>([]); const [error,setError]=useState("");
-  useEffect(()=>{api<any>("/api/admin/tariffs").then(d=>setItems(d.items||[])).catch(e=>setError(msgOf(e)))},[refreshKey]);
+  // همه تعرفه‌ها در یک فرم؛ تا وقتی کاربر در حال ویرایش است، بروزرسانی خودکار مقادیر تایپ‌شده را پاک نمی‌کند
+  const [items,setItems]=useState<any[]>([]); const [draft,setDraft]=useState<Record<string,any>>({}); const [dirty,setDirty]=useState(false);
+  const [error,setError]=useState(""); const [fieldErrors,setFieldErrors]=useState<Record<string,string>>({}); const [busy,setBusy]=useState(false);
+  const toDraft=(list:any[])=>Object.fromEntries(list.map(t=>[t.serviceType,{orgMaxAmount:String(t.orgMaxAmount??""),amount:String(t.amount??""),expertReviewFee:String(t.expertReviewFee??""),description:t.description||"",isActive:Boolean(t.isActive)}]));
+  useEffect(()=>{api<any>("/api/admin/tariffs").then(d=>{setItems(d.items||[]);if(!dirty)setDraft(toDraft(d.items||[]));setError("")}).catch(e=>setError(msgOf(e)))},[refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setField=(type:string,key:string,value:any)=>{setDirty(true);setDraft(d=>({...d,[type]:{...d[type],[key]:value}}));setFieldErrors(f=>{const n={...f};delete n[`${type}.${key}`];return n})};
+  const num=(v:any)=>Number(asciiDigits(String(v??"").replace(/[,،٬\s]/g,"")));
+  const validate=()=>{const e:Record<string,string>={};for(const t of items){const v=draft[t.serviceType]||{};const label=t.serviceLabel||t.serviceType;
+    (["orgMaxAmount","amount","expertReviewFee"] as const).forEach(k=>{const raw=String(v[k]??"").trim();if(raw===""){e[`${t.serviceType}.${k}`]="این فیلد الزامی است";return}const n=num(raw);if(!Number.isInteger(n)||n<0)e[`${t.serviceType}.${k}`]="مبلغ باید عدد صحیح و ۰ یا بیشتر باشد"});
+    if(!e[`${t.serviceType}.amount`]&&!e[`${t.serviceType}.orgMaxAmount`]&&num(v.amount)>num(v.orgMaxAmount))e[`${t.serviceType}.amount`]=`${label}: هزینه خدمت نباید از سقف تعرفه اعلامی سازمان بیشتر باشد (ماده ۱۱)`;}
+    return e};
+  const saveAll=async(ev:FormEvent)=>{ev.preventDefault();setError("");const e=validate();setFieldErrors(e);
+    if(Object.keys(e).length){const byType=(k:string)=>items.find(t=>k.startsWith(t.serviceType+"."))?.serviceLabel||"";alertError("تعرفه‌ها ذخیره نشد؛ موارد زیر را اصلاح کنید",Object.entries(e).map(([k,m])=>m.includes(":")?m:`${byType(k)} — ${m}`));return}
+    setBusy(true);
+    try{const d=await api<any>("/api/admin/tariffs",json("PUT",{items:items.map(t=>{const v=draft[t.serviceType];return{serviceType:t.serviceType,orgMaxAmount:num(v.orgMaxAmount),amount:num(v.amount),expertReviewFee:num(v.expertReviewFee),description:v.description||"",isActive:Boolean(v.isActive)}})}));
+      setItems(d.items||[]);setDraft(toDraft(d.items||[]));setDirty(false);toast(d.message||"تعرفه‌ها ذخیره شد")}
+    catch(err:any){const f:Record<string,string>={};(err.errors||[]).forEach((x:any)=>{if(x.field)f[x.field]=x.message});setFieldErrors(f);setError(msgOf(err));alertError(msgOf(err),errorFields(err))}
+    finally{setBusy(false)}};
+  const reset=()=>{setDraft(toDraft(items));setDirty(false);setFieldErrors({})};
   return <>
-    <section className="welcome"><div><div className="eyebrow"><span/> تنظیم مبالغ خدمات</div><h1>تعرفه خدمات</h1><p>مبالغ به ریال هستند و هزینه خدمت نباید از سقف اعلام‌شده سازمان بیشتر باشد.</p></div></section>
+    <section className="welcome"><div><div className="eyebrow"><span/> تنظیم مبالغ خدمات</div><h1>تعرفه خدمات</h1><p>مبالغ به ریال است. طبق ماده ۱۱ اسناد، هزینه خدمت کارگزاری حداکثر به میزان تعرفه اعلامی سازمان است. همه مبالغ را وارد کنید و یک بار «ذخیره تعرفه‌ها» را بزنید.</p></div></section>
     {error&&<ErrorBox text={error}/>}
-    <div className="tariff-grid">{items.map(t=><TariffCard key={t.serviceType} item={t} onSave={async d=>{
-      try { await api(`/api/admin/tariffs/${t.serviceType}`,json("PATCH",d)); toast("تعرفه به‌روزرسانی شد"); const x=await api<any>("/api/admin/tariffs"); setItems(x.items||[]); }
-      catch(e:any) { setError([msgOf(e),...errorFields(e)].join(" · ")); }
-    }} />)}</div>
+    <form onSubmit={saveAll} noValidate>
+      <div className="tariff-grid">{items.map(t=>{const v=draft[t.serviceType]||{};const fe=(k:string)=>fieldErrors[`${t.serviceType}.${k}`];
+        return <section key={t.serviceType} className="tariff-card">
+          <h2>{t.serviceLabel||label(t.serviceType)}</h2>
+          <Input label="تعرفه اعلامی سازمان — ریال" required inputMode="numeric" value={v.orgMaxAmount} onChange={x=>setField(t.serviceType,"orgMaxAmount",x)} error={fe("orgMaxAmount")}/>
+          <Input label={`${FEE_LABEL[serviceNav(t.serviceType)]} — ریال`} required inputMode="numeric" value={v.amount} onChange={x=>setField(t.serviceType,"amount",x)} error={fe("amount")} hint="حداکثر به میزان تعرفه اعلامی سازمان (ماده ۱۱)"/>
+          <Input label="هزینه بررسی اسناد نمایندگی توسط کارشناس — ریال" required inputMode="numeric" value={v.expertReviewFee} onChange={x=>setField(t.serviceType,"expertReviewFee",x)} error={fe("expertReviewFee")} hint="تبصره ماده ۱۱ — در صورت تخصیص کارشناس امور ثبتی و حقوقی (ماده ۱۲)"/>
+          <Input label="توضیحات" value={v.description} onChange={x=>setField(t.serviceType,"description",x)}/>
+          <SelectInput label="وضعیت تعرفه" value={String(Boolean(v.isActive))} onChange={x=>setField(t.serviceType,"isActive",x==="true")} options={[{value:"true",label:"فعال"},{value:"false",label:"غیرفعال"}]}/>
+          
+        </section>})}</div>
+      <div className="form-actions tariff-actions">{dirty&&<span className="muted">تغییرات ذخیره نشده است</span>}<button type="button" className="secondary" disabled={!dirty||busy} onClick={reset}>انصراف از تغییرات</button><button className="primary" disabled={busy}>{busy?"در حال ذخیره…":"ذخیره تعرفه‌ها"}</button></div>
+    </form>
   </>;
-}
-function TariffCard({item,onSave}:{item:any;onSave:(v:any)=>void}) {
-  const [v,setV]=useState(item); useEffect(()=>setV(item),[item]);
-  return <form className="tariff-card" onSubmit={e=>{e.preventDefault();onSave({orgMaxAmount:Number(v.orgMaxAmount),amount:Number(v.amount),expertReviewFee:Number(v.expertReviewFee),description:v.description||"",isActive:Boolean(v.isActive)})}}>
-    <h2>{item.serviceLabel||label(item.serviceType)}</h2><Input label="سقف سازمان (ریال)" type="number" value={v.orgMaxAmount} onChange={x=>setV({...v,orgMaxAmount:x})}/><Input label="هزینه خدمت (ریال)" type="number" value={v.amount} onChange={x=>setV({...v,amount:x})}/><Input label="هزینه بررسی کارشناس (ریال)" type="number" value={v.expertReviewFee} onChange={x=>setV({...v,expertReviewFee:x})}/><Input label="توضیحات" value={v.description||""} onChange={x=>setV({...v,description:x})}/><SelectInput label="وضعیت تعرفه" value={String(v.isActive)} onChange={x=>setV({...v,isActive:x==="true"})} options={[{value:"true",label:"فعال"},{value:"false",label:"غیرفعال"}]}/><button className="primary">ذخیره تعرفه</button>
-  </form>;
 }
 
 function LogsWorkspace({refreshKey}:{refreshKey:number}) {
@@ -894,14 +1042,24 @@ function LogsWorkspace({refreshKey}:{refreshKey:number}) {
 
 
 function ModalShell({title,children,onClose,wide}:{title:string;children:React.ReactNode;onClose:()=>void;wide?:boolean}){return <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className={`modal ${wide?"form-modal":"user-modal"}`} role="dialog" aria-modal="true"><div className="modal-heading"><div><span className="eyebrow">سامانه ثبت رسمی</span><h2>{title}</h2></div><button className="modal-close" type="button" aria-label="بستن" onClick={onClose}><X/></button></div>{children}</div></div>}
-function Input({label,required,value,onChange,type="text",placeholder,hint,maxLength,wide,step,readOnly}:{label:string;required?:boolean;value:any;onChange:(s:string)=>void;type?:string;placeholder?:string;hint?:string;maxLength?:number;wide?:boolean;step?:string;readOnly?:boolean}){return <label className={`form-field ${wide?"wide":""}`}><span className="field-caption">{label}{required&&<span className="required"> *</span>}</span><input type={type} required={required} value={value??""} onChange={e=>onChange(e.target.value)} placeholder={placeholder} maxLength={maxLength} step={step} readOnly={readOnly}/>{hint&&<small className="field-note">{hint}</small>}</label>}
-function SelectInput({label:fieldLabel,required,value,onChange,options=[],hint}:{label:string;required?:boolean;value:any;onChange:(s:string)=>void;options?:any[];hint?:string}){const safeOptions=Array.isArray(options)?options:[];return <label className="form-field"><span className="field-caption">{fieldLabel}{required&&<span className="required"> *</span>}</span><select required={required} value={value??""} onChange={e=>onChange(e.target.value)}><option value="">انتخاب کنید</option>{safeOptions.map((o:any)=><option key={o.value||o} value={o.value||o}>{o.label||label(o)}</option>)}</select>{hint&&<small className="field-note">{hint}</small>}</label>}
-function DateInput({label,required,value,onChange,hint,pastOnly,disabled}:{label:string;required?:boolean;value:any;onChange:(s:any)=>void;hint?:string;pastOnly?:boolean;disabled?:boolean}){
+function Input({label,required,value,onChange,type="text",placeholder,hint,maxLength,wide,step,readOnly,error,inputMode}:{label:string;required?:boolean;value:any;onChange:(s:string)=>void;type?:string;placeholder?:string;hint?:string;maxLength?:number;wide?:boolean;step?:string;readOnly?:boolean;error?:string;inputMode?:"numeric"|"text"|"decimal"}){return <label className={`form-field ${wide?"wide":""} ${error?"invalid":""}`}><span className="field-caption">{label}{required&&<span className="required"> *</span>}</span><input type={type} required={required} value={value??""} onChange={e=>onChange(e.target.value)} placeholder={placeholder} maxLength={maxLength} step={step} readOnly={readOnly} inputMode={inputMode} aria-invalid={Boolean(error)}/>{error&&<small className="field-error" role="alert">{error}</small>}{hint&&<small className="field-note">{hint}</small>}</label>}
+function SelectInput({label:fieldLabel,required,value,onChange,options=[],hint,error}:{label:string;required?:boolean;value:any;onChange:(s:string)=>void;options?:any[];hint?:string;error?:string}){const safeOptions=Array.isArray(options)?options:[];return <label className={`form-field ${error?"invalid":""}`}><span className="field-caption">{fieldLabel}{required&&<span className="required"> *</span>}</span><select required={required} value={value??""} onChange={e=>onChange(e.target.value)}><option value="">انتخاب کنید</option>{safeOptions.map((o:any)=><option key={o.value||o} value={o.value||o}>{o.label||label(o)}</option>)}</select>{error&&<small className="field-error" role="alert">{error}</small>}{hint&&<small className="field-note">{hint}</small>}</label>}
+function DateInput({label,required,value,onChange,hint,pastOnly,disabled,error,startYearsAgo}:{label:string;required?:boolean;value:any;onChange:(s:any)=>void;hint?:string;pastOnly?:boolean;disabled?:boolean;error?:string;startYearsAgo?:number}){
   const [open,setOpen]=useState(false);const valid=Boolean(value)&&!isNaN(new Date(value).getTime());
   const pickerValue=valid?new DateObject({date:new Date(value),calendar:persian,locale:persian_fa}):undefined;const maxDate=pastOnly?new DateObject({date:new Date(),calendar:persian,locale:persian_fa}):undefined;
   const text=pickerValue?pickerValue.format("YYYY/MM/DD"):"";
-  return <div className="form-field"><span className="field-caption">{label}{required&&<span className="required"> *</span>}</span><div className="date-field"><input readOnly required={required} disabled={disabled} value={text} placeholder="انتخاب تاریخ (شمسی)" onClick={()=>!disabled&&setOpen(true)} onKeyDown={e=>{if(!disabled&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setOpen(true)}}}/><CalendarDays size={17}/></div>{hint&&<small className="field-note">{hint}</small>}
-  {open&&<div className="date-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setOpen(false)}}><div className="date-modal" role="dialog" aria-label={label}><div className="date-modal-head"><b>{label}</b><button type="button" className="ghost-icon" onClick={()=>setOpen(false)} aria-label="بستن"><X size={17}/></button></div><Calendar calendar={persian} locale={persian_fa} value={pickerValue} maxDate={maxDate} onChange={(d:any)=>{if(d){onChange(toGregorianDate(d));setOpen(false)}}}/><div className="date-modal-actions"><button type="button" className="secondary compact" onClick={()=>{onChange(toGregorianDate(new Date()));setOpen(false)}}>امروز</button>{!required&&valid&&<button type="button" className="secondary compact" onClick={()=>{onChange("");setOpen(false)}}>پاک کردن</button>}<button type="button" className="secondary compact" onClick={()=>setOpen(false)}>بستن</button></div></div></div>}</div>}
-function FileInput({label,onChange,required,accept,hint}:{label:string;onChange:(f:File|null)=>void;required?:boolean;accept?:string;hint?:string}){return <label className="form-field"><span className="field-caption">{label}{required&&<span className="required"> *</span>}</span><input type="file" required={required} accept={accept} onChange={e=>onChange(e.target.files?.[0]||null)}/>{hint&&<small className="field-note">{hint}</small>}</label>}
+  return <div className={`form-field ${error?"invalid":""}`}><span className="field-caption">{label}{required&&<span className="required"> *</span>}</span><div className="date-field"><input readOnly required={required} disabled={disabled} value={text} placeholder="انتخاب تاریخ (شمسی)" onClick={()=>!disabled&&setOpen(true)} onKeyDown={e=>{if(!disabled&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setOpen(true)}}}/><CalendarDays size={17}/></div>{error&&<small className="field-error" role="alert">{error}</small>}{hint&&<small className="field-note">{hint}</small>}
+  {open&&<div className="date-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setOpen(false)}}><div className="date-modal" role="dialog" aria-label={label}><div className="date-modal-head"><b>{label}</b><button type="button" className="ghost-icon" onClick={()=>setOpen(false)} aria-label="بستن"><X size={17}/></button></div><Calendar calendar={persian} locale={persian_fa} value={pickerValue} maxDate={maxDate} currentDate={pickerValue||(startYearsAgo?new DateObject({date:new Date(new Date().getFullYear()-startYearsAgo,0,1),calendar:persian,locale:persian_fa}):undefined)} onChange={(d:any)=>{if(d){onChange(toGregorianDate(d));setOpen(false)}}}/><div className="date-modal-actions"><button type="button" className="secondary compact" onClick={()=>{onChange(toGregorianDate(new Date()));setOpen(false)}}>امروز</button>{!required&&valid&&<button type="button" className="secondary compact" onClick={()=>{onChange("");setOpen(false)}}>پاک کردن</button>}<button type="button" className="secondary compact" onClick={()=>setOpen(false)}>بستن</button></div></div></div>}</div>}
+function FileInput({label,onChange,required,accept,hint}:{label:string;onChange:(f:File|null)=>void;required?:boolean;accept?:string;hint?:string}){const [name,setName]=useState("");return <label className="form-field"><span className="field-caption">{label}{required&&<span className="required"> *</span>}</span><span className="file-pick"><input type="file" required={required} accept={accept||".pdf,.jpg,.jpeg,.png,.webp"} onChange={e=>{const f=e.target.files?.[0]||null;setName(f?.name||"");onChange(f)}}/><span className="file-pick-btn">انتخاب فایل</span><span className="file-pick-name">{name||"فایلی انتخاب نشده است (PDF یا تصویر)"}</span></span>{hint&&<small className="field-note">{hint}</small>}</label>}
+/** اطلاعات دریافتی از سازمان (ادعا/نقشه مرتبط، اطلاعات توصیفی) به صورت جدول برچسب‌دار؛ فیلدهای فنی نمایش داده نمی‌شوند */
+const HIDDEN_INFO_KEYS = new Set(["found","external","registeredInTestVersion","principalNationalCode","accessList","mapFileId","success","id"]);
+const INFO_LABELS: Record<string,string> = { trackingCode:"کد رهگیری", claimantNationalCode:"کد ملی / شناسه ملی مدعی", claimType:"نوع ادعا", registeredAt:"تاریخ ثبت", mapTrackingCode:"کد رهگیری نقشه", ownerNationalCode:"کد ملی / شناسه ملی مالک", descriptiveInfo:"جدول اطلاعات توصیفی", area:"مساحت", note:"توضیحات", description:"توضیحات" };
+function InfoList({data,labels={}}:{data:any;labels?:Record<string,string>}){
+  const rows:[string,any][]=[];
+  const walk=(obj:any)=>{const nested:any[]=[];Object.entries(obj||{}).forEach(([k,v]:[string,any])=>{if(HIDDEN_INFO_KEYS.has(k)||v==null||v==="")return;if(typeof v==="object"&&!Array.isArray(v)&&k!=="location"){nested.push(v);return}rows.push([labels[k]||INFO_LABELS[k]||fieldLabels[k]||k,k==="location"&&v?`${v.lat}، ${v.lng}`:v])});nested.forEach(walk)}; // اول اقلام اصلی، بعد جزئیات (مثلاً مشخصات ملک)
+  walk(data);
+  if(!rows.length)return <p className="muted">اطلاعاتی دریافت نشده است.</p>;
+  return <dl className="info-list">{rows.map(([k,v],i)=><div key={i}><dt>{k}</dt><dd>{displayValue(v)}</dd></div>)}</dl>;
+}
 function ErrorBox({text}:{text:string}){return <div className="error-box" role="alert" aria-live="assertive">{text}</div>}
 function Loading(){return <div className="loading-box"><RefreshCw size={18} className="spin"/> در حال دریافت اطلاعات…</div>}

@@ -36,7 +36,7 @@ export const alertOutcome = (opts: { icon: "success" | "error" | "warning" | "in
       `<p>${escapeHtml(opts.text)}</p>` +
       (opts.details?.length ? `<div class="swal-reasons"><b>علت (پاسخ سازمان):</b><ul class="swal-errors">${opts.details.map((d) => `<li>${escapeHtml(d)}</li>`).join("")}</ul></div>` : "") +
       (opts.simulation?.length
-        ? `<div class="swal-sim"><b>این پاسخ منفی به‌خاطر سناریوهای «شبیه‌ساز سازمان» است:</b><ul>${opts.simulation.map((d) => `<li>${escapeHtml(d)}</li>`).join("")}</ul><small>در شبیه‌ساز، هر مقداری که اضافه شود پاسخ <b>منفی</b> می‌گیرد. برای پاسخ مثبت، این مقادیر را از منوی «شبیه‌ساز سازمان» حذف کنید.</small></div>`
+        ? `<div class="swal-sim"><b>در «شبیه‌ساز سازمان» ثبت نشده است (پاسخ منفی):</b><ul>${opts.simulation.map((d) => `<li>${escapeHtml(d)}</li>`).join("")}</ul><small>برای پاسخ مثبت، این مقادیر را در منوی «شبیه‌ساز سازمان» ثبت کنید.</small></div>`
         : "") +
       (opts.extra ? `<p class="swal-extra">${escapeHtml(opts.extra)}</p>` : ""),
   });
